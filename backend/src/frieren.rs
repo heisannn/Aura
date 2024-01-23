@@ -1,0 +1,87 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct Navidrome {
+    pub subsonic_response: SubsonicResponse,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubsonicResponse {
+    pub status: Option<String>,
+    pub version: Option<String>,
+    #[serde(rename = "type")]
+    pub subsonic_response_type: Option<String>,
+    pub server_version: Option<String>,
+    pub open_subsonic: Option<bool>,
+    pub now_playing: Option<NowPlaying>,
+    pub album: Option<Album>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct NowPlaying {
+    pub entry: Option<Vec<Entry>>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: String,
+    pub parent: Option<String>,
+    pub is_dir: Option<bool>,
+    pub title: String,
+    pub album: String,
+    pub artist: String,
+    pub track: Option<i64>,
+    pub year: Option<i16>,
+    pub genre: Option<String>,
+    pub genres: Option<Vec<Genre>>,
+    pub cover_art: Option<String>,
+    pub size: Option<i64>,
+    pub content_type: Option<String>,
+    pub suffix: Option<String>,
+    pub duration: Option<i64>,
+    pub bit_rate: Option<i64>,
+    pub path: Option<String>,
+    pub play_count: Option<i64>,
+    pub played: Option<String>,
+    pub disc_number: Option<i64>,
+    pub created: Option<String>,
+    pub album_id: String,
+    pub artist_id: Option<String>,
+    #[serde(rename = "type")]
+    pub entry_type: Option<String>,
+    pub is_video: Option<bool>,
+    pub bpm: Option<i64>,
+    pub comment: Option<String>,
+    pub username: String,
+    pub minutes_ago: Option<i64>,
+    pub player_id: Option<i64>,
+    pub player_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Genre {
+    pub name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Album {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub artist: Option<String>,
+    pub artist_id: Option<String>,
+    pub cover_art: Option<String>,
+    pub song_count: Option<i16>,
+    pub duration: Option<i64>,
+    pub play_count: Option<i16>,
+    pub year: Option<i16>,
+    pub created: Option<String>,
+    pub played: Option<String>,
+    pub user_rating: Option<i64>,
+    pub music_brainz_id: Option<String>,
+    pub is_compilation: Option<bool>,
+    pub sort_name: Option<String>,
+}
