@@ -1,7 +1,9 @@
 mod frieren;
 
 use axum::{extract::Path, response::Json, routing::get, Router};
+use chrono::NaiveDateTime;
 use discord_webhook::client::WebhookClient;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::postgres::PgPool;
 use std::env;
@@ -84,6 +86,32 @@ async fn show_user(Path(id): Path<String>) -> Json<Value> {
     Json(json!(song))
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct PlaybackHistory {
+    id: i32,
+    song_id: Option<String>,
+    username: Option<String>,
+    played_at: NaiveDateTime,
+    player_name: Option<String>,
+}
+
+async fn recent_plays(Path(id): Path<String>) -> Json<Value> {
+    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+
+    let recs = sqlx::query_as!(
+        PlaybackHistory,
+        "SELECT * FROM playback_history WHERE username = $1 LIMIT 10",
+        id
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    Json(json!(recs))
+}
+
 #[tokio::main]
 async fn main() {
     let _ = dotenvy::dotenv();
@@ -116,10 +144,11 @@ async fn main() {
         .route("/np", get(now_playing))
         .route("/users", get(users))
         .route("/users/:id", get(show_user))
+        .route("/users/:id/recent", get(recent_plays))
         .route("/raw", get(body_json));
 
     // run our app with hyper, listening globally on port 3000
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -150,12 +179,13 @@ async fn add_song(pool: &PgPool, entry: &frieren::Entry) -> anyhow::Result<i32> 
 async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::Result<i32> {
     let rec = sqlx::query!(
         r#"
-        INSERT INTO "playback_history" ("song_id", "username", "played_at")
-        VALUES ($1, $2, now())
+        INSERT INTO "playback_history" ("song_id", "username", "played_at", "player_name")
+        VALUES ($1, $2, now(), $3)
         RETURNING id
         "#,
         entry.id,
-        entry.username
+        entry.username,
+        entry.player_name.as_ref().unwrap()
     )
     .fetch_one(pool)
     .await?;
@@ -178,6 +208,7 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
                 embed
                     .title(&entry.title)
                     .description(&entry.album)
+                    .field("Player", &entry.player_name.as_ref().unwrap(), false)
                     .thumbnail(&cover_url.clone())
                     .footer(&entry.artist, Some(cover_url.clone()))
             })
@@ -240,12 +271,17 @@ async fn process(pool: &PgPool) -> anyhow::Result<()> {
         }
     };
 
-    let entry = navidrome
-        .subsonic_response
-        .now_playing
-        .unwrap()
-        .entry
-        .unwrap();
+    let np = navidrome.subsonic_response.now_playing;
+    let np = match np {
+        Some(i) => i,
+        None => return Ok(()),
+    };
+
+    let entry = np.entry;
+    let entry = match entry {
+        Some(i) => i,
+        None => return Ok(()),
+    };
 
     for i in &entry {
         let song: frieren::Entry = i.clone();
@@ -279,19 +315,19 @@ async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         let history = sqlx::query!(
             r#"
-            SELECT * FROM "playback_history" WHERE "username" = $1
+            SELECT * FROM "playback_history" WHERE "username" = $1 ORDER BY "played_at"
             "#,
             song.username
         )
         .fetch_all(pool)
         .await?;
 
-        if !history.is_empty() {
-            if history.last().unwrap().song_id.as_ref().unwrap() != &song.id {
-                let _ = add_playback_history(&pool, &song).await;
+        if let Some(i) = history.last() {
+            if i.song_id != song.id {
+                add_playback_history(&pool, &song).await?;
             }
         } else {
-            let _ = add_playback_history(&pool, &song).await;
+            add_playback_history(&pool, &song).await?;
         }
     }
 
