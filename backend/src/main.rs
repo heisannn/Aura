@@ -1,10 +1,12 @@
 mod frieren;
 
 use axum::{extract::Path, response::Json, routing::get, Router};
-use chrono::NaiveDateTime;
-use discord_webhook::client::WebhookClient;
+use chrono::{NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use serenity::builder::{CreateEmbed, CreateEmbedFooter, ExecuteWebhook};
+use serenity::http::Http;
+use serenity::model::webhook::Webhook;
 use sqlx::postgres::PgPool;
 use std::env;
 use tokio::time::{sleep, Duration};
@@ -73,16 +75,6 @@ async fn show_user(Path(id): Path<String>) -> Json<Value> {
 
     let song: frieren::Entry = entry.into_iter().find(|i| i.username.eq(&id)).unwrap();
 
-    let url: &str = "https://discord.com/api/webhooks/1199383104465420317/wqbd4GXvx8IHn5P9X07NY1UwI9XV-j9Ml5br2VUdwZBvnYSP2ZaAi78pB-CTXwXn2Jbe";
-    let client: WebhookClient = WebhookClient::new(url);
-    let _ = client
-        .send(|message| {
-            message
-                .username(&song.username)
-                .embed(|embed| embed.title(&song.title).description(&song.artist))
-        })
-        .await;
-
     Json(json!(song))
 }
 
@@ -126,18 +118,20 @@ async fn main() {
         }
     });
 
-    let url: &str = "https://discord.com/api/webhooks/1199383104465420317/wqbd4GXvx8IHn5P9X07NY1UwI9XV-j9Ml5br2VUdwZBvnYSP2ZaAi78pB-CTXwXn2Jbe";
-    let client: WebhookClient = WebhookClient::new(url);
-    let _ = client
-        .send(|message| {
-            message.username("Aura").embed(|embed| {
-                embed
-                    .title("Webhook")
-                    .description("Hello, World!")
-                    .field("name", "value", false)
-            })
-        })
-        .await;
+    let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
+    let http = Http::new("");
+    let webhook = Webhook::from_url(&http, url)
+        .await
+        .expect("Replace the webhook with your own");
+    let embed = CreateEmbed::new().title("Hello").timestamp(Utc::now());
+    let builder = ExecuteWebhook::new()
+        .content("hello there")
+        .username("Webhook test")
+        .embed(embed);
+    webhook
+        .execute(&http, false, builder)
+        .await
+        .expect("Could not execute webhook.");
 
     // build our application with a single route
     let app = Router::new()
@@ -148,7 +142,7 @@ async fn main() {
         .route("/raw", get(body_json));
 
     // run our app with hyper, listening globally on port 3000
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3001").await.unwrap();
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
     axum::serve(listener, app).await.unwrap();
 }
 
@@ -200,20 +194,24 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
         env::var("FRIEREN_PASSWORD").unwrap(),
         entry.album_id);
 
-    let url: &str = &env::var("DISCORD_WEBHOOK_URL").unwrap();
-    let client: WebhookClient = WebhookClient::new(url);
-    let _ = client
-        .send(|message| {
-            message.username(&entry.username).embed(|embed| {
-                embed
-                    .title(&entry.title)
-                    .description(&entry.album)
-                    .field("Player", &entry.player_name.as_ref().unwrap(), false)
-                    .thumbnail(&cover_url.clone())
-                    .footer(&entry.artist, Some(cover_url.clone()))
-            })
-        })
-        .await;
+    let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
+    let http = Http::new("");
+    let webhook = Webhook::from_url(&http, url)
+        .await
+        .expect("Replace the webhook with your own");
+    let footer = CreateEmbedFooter::new(&entry.artist).icon_url(&cover_url);
+    let embed = CreateEmbed::new()
+        .title(&entry.title)
+        .description(&entry.album)
+        .field("Player", entry.player_name.as_ref().unwrap(), true)
+        .thumbnail(&cover_url)
+        .footer(footer)
+        .timestamp(Utc::now());
+    let builder = ExecuteWebhook::new().username(&entry.username).embed(embed);
+    webhook
+        .execute(&http, false, builder)
+        .await
+        .expect("Could not execute webhook.");
 
     Ok(rec.id)
 }
