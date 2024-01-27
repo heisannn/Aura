@@ -123,11 +123,10 @@ async fn main() {
     let webhook = Webhook::from_url(&http, url)
         .await
         .expect("Replace the webhook with your own");
-    let embed = CreateEmbed::new().title("Hello").timestamp(Utc::now());
     let builder = ExecuteWebhook::new()
         .content("hello there")
         .username("Webhook test")
-        .embed(embed);
+        .embed(CreateEmbed::new().title("hello").timestamp(Utc::now()));
     webhook
         .execute(&http, false, builder)
         .await
@@ -199,13 +198,12 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
     let webhook = Webhook::from_url(&http, url)
         .await
         .expect("Replace the webhook with your own");
-    let footer = CreateEmbedFooter::new(&entry.artist).icon_url(&cover_url);
     let embed = CreateEmbed::new()
         .title(&entry.title)
         .description(&entry.album)
         .field("Player", entry.player_name.as_ref().unwrap(), true)
         .thumbnail(&cover_url)
-        .footer(footer)
+        .footer(CreateEmbedFooter::new(&entry.artist).icon_url(&cover_url))
         .timestamp(Utc::now());
     let builder = ExecuteWebhook::new().username(&entry.username).embed(embed);
     webhook
@@ -313,9 +311,10 @@ async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         let history = sqlx::query!(
             r#"
-            SELECT * FROM "playback_history" WHERE "username" = $1 ORDER BY "played_at"
+            SELECT * FROM "playback_history" WHERE "username" = $1 AND "player_name" = $2 ORDER BY "played_at"
             "#,
-            song.username
+            song.username,
+            song.player_name.as_ref().unwrap()
         )
         .fetch_all(pool)
         .await?;
