@@ -4,9 +4,6 @@ use axum::{extract::Path, response::Json, routing::get, Router};
 use chrono::{NaiveDateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use serenity::builder::{CreateEmbed, CreateEmbedFooter, ExecuteWebhook};
-use serenity::http::Http;
-use serenity::model::webhook::Webhook;
 use sqlx::postgres::PgPool;
 use std::env;
 use tokio::time::{sleep, Duration};
@@ -107,18 +104,16 @@ async fn main() {
     });
 
     let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
-    let http = Http::new("");
-    let webhook = Webhook::from_url(&http, url)
-        .await
-        .expect("Replace the webhook with your own");
-    let builder = ExecuteWebhook::new()
-        .content("hello there")
-        .username("Webhook test")
-        .embed(CreateEmbed::new().title("hello").timestamp(Utc::now()));
-    webhook
-        .execute(&http, false, builder)
-        .await
-        .expect("Could not execute webhook.");
+
+    let _ = ureq::post(url)
+        .set("Content-Type", "application/json")
+        .send_json(ureq::json!({
+            "content": "hello there",
+            "embeds": ureq::json!([{
+                "title": "hello",
+                "timestamp": Utc::now()
+            }])
+        }));
 
     // build our application with a single route
     let app = Router::new()
@@ -182,22 +177,28 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
         entry.album_id);
 
     let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
-    let http = Http::new("");
-    let webhook = Webhook::from_url(&http, url)
-        .await
-        .expect("Replace the webhook with your own");
-    let embed = CreateEmbed::new()
-        .title(&entry.title)
-        .description(&entry.album)
-        .field("Player", entry.player_name.as_ref().unwrap(), true)
-        .thumbnail(&cover_url)
-        .footer(CreateEmbedFooter::new(&entry.artist).icon_url(&cover_url))
-        .timestamp(Utc::now());
-    let builder = ExecuteWebhook::new().username(&entry.username).embed(embed);
-    webhook
-        .execute(&http, false, builder)
-        .await
-        .expect("Could not execute webhook.");
+
+    let _ = ureq::post(url)
+        .set("Content-Type", "application/json")
+        .send_json(ureq::json!({
+            "embeds": ureq::json!([{
+                "title": &entry.title,
+                "description": &entry.album,
+                "fields": ureq::json!([{
+                    "name": "Player",
+                    "value": entry.player_name.as_ref().unwrap()
+                }]),
+                "footer": ureq::json!({
+                    "text": &entry.artist,
+                    "icon_url": &cover_url
+                }),
+                "timestamp": Utc::now(),
+                "thumbnail": ureq::json!({
+                    "url": &cover_url
+                })
+            }]),
+            "username": &entry.username
+        }));
 
     Ok(rec.id)
 }
