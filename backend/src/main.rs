@@ -11,32 +11,20 @@ use sqlx::postgres::PgPool;
 use std::env;
 use tokio::time::{sleep, Duration};
 
-async fn body_string() -> String {
-    let client = reqwest::Client::builder().build();
-    let request = client.unwrap().request(
-        reqwest::Method::GET,
-        format!(
-            "https://music.frie.ren/rest/getNowPlaying.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json",
-            env::var("FRIEREN_USERNAME").unwrap(),
-            env::var("FRIEREN_PASSWORD").unwrap()
-        ),
+async fn body_string() -> Result<String, ureq::Error> {
+    let url = format!(
+        "https://music.frie.ren/rest/getNowPlaying.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json",
+        env::var("FRIEREN_USERNAME").unwrap(),
+        env::var("FRIEREN_PASSWORD").unwrap()
     );
-
-    let response = request.send().await;
-
-    match response {
-        Ok(s) => s.text().await.unwrap(),
-        Err(error) => {
-            println!("{:?}", error);
-            String::from("")
-        }
-    }
+    let body: String = ureq::get(&url).call()?.into_string()?;
+    Ok(body)
 }
 
 async fn body_json() -> Json<Value> {
     let body = body_string().await;
 
-    let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+    let navidrome: frieren::Navidrome = serde_json::from_str(&body.unwrap()).unwrap();
 
     Json(json!(navidrome))
 }
@@ -44,7 +32,7 @@ async fn body_json() -> Json<Value> {
 async fn now_playing() -> Json<Value> {
     let body = body_string().await;
 
-    let songs: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+    let songs: frieren::Navidrome = serde_json::from_str(&body.unwrap()).unwrap();
 
     let entry = songs.subsonic_response.now_playing.unwrap().entry.unwrap();
 
@@ -54,7 +42,7 @@ async fn now_playing() -> Json<Value> {
 async fn users() -> Json<Value> {
     let body = body_string().await;
 
-    let songs: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+    let songs: frieren::Navidrome = serde_json::from_str(&body.unwrap()).unwrap();
 
     let entry = songs.subsonic_response.now_playing.unwrap().entry.unwrap();
 
@@ -69,7 +57,7 @@ async fn users() -> Json<Value> {
 async fn show_user(Path(id): Path<String>) -> Json<Value> {
     let body = body_string().await;
 
-    let songs: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+    let songs: frieren::Navidrome = serde_json::from_str(&body.unwrap()).unwrap();
 
     let entry = songs.subsonic_response.now_playing.unwrap().entry.unwrap();
 
@@ -214,22 +202,16 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
     Ok(rec.id)
 }
 
-async fn get_album_from_id(album_id: &String) -> frieren::Album {
-    let client = reqwest::Client::builder().build();
-    let request = client.unwrap().request(
-        reqwest::Method::GET,
-        format!(
-            "https://music.frie.ren/rest/getAlbum.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-            env::var("FRIEREN_USERNAME").unwrap(),
-            env::var("FRIEREN_PASSWORD").unwrap(),
-            album_id
-        ),
+async fn get_album_from_id(album_id: &String) -> Result<frieren::Album, ureq::Error> {
+    let url = format!(
+        "https://music.frie.ren/rest/getAlbum.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
+        env::var("FRIEREN_USERNAME").unwrap(),
+        env::var("FRIEREN_PASSWORD").unwrap(),
+        album_id
     );
-    let response = request.send().await.unwrap();
-    let body = response.text().await.unwrap();
+    let body: String = ureq::get(&url).call()?.into_string()?;
     let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
-
-    navidrome.subsonic_response.album.unwrap()
+    Ok(navidrome.subsonic_response.album.unwrap())
 }
 
 async fn add_album(pool: &PgPool, album: &frieren::Album) -> anyhow::Result<i32> {
@@ -256,7 +238,7 @@ async fn add_album(pool: &PgPool, album: &frieren::Album) -> anyhow::Result<i32>
 }
 
 async fn process(pool: &PgPool) -> anyhow::Result<()> {
-    let body = body_string().await;
+    let body = body_string().await?;
     let navidrome: Result<frieren::Navidrome, serde_json::Error> = serde_json::from_str(&body);
     let navidrome = match navidrome {
         Ok(res) => res,
@@ -293,7 +275,7 @@ async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         if albums.is_empty() {
             let album = get_album_from_id(&song.album_id).await;
-            let _ = add_album(&pool, &album).await;
+            let _ = add_album(&pool, &album?).await;
         }
 
         let songs = sqlx::query!(
