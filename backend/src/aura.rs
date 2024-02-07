@@ -16,14 +16,12 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
         }
     };
 
-    let np = navidrome.subsonic_response.now_playing;
-    let np = match np {
+    let np = match navidrome.subsonic_response.now_playing {
         Some(i) => i,
         None => return Ok(()),
     };
 
-    let entry = np.entry;
-    let entry = match entry {
+    let entry = match np.entry {
         Some(i) => i,
         None => return Ok(()),
     };
@@ -60,15 +58,15 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         let history = sqlx::query!(
             r#"
-            SELECT * FROM "playback_history" WHERE "username" = $1 AND "player_name" = $2 ORDER BY "played_at"
+            SELECT * FROM "playback_history" WHERE "username" = $1 AND "player_name" = $2 ORDER BY "played_at" DESC LIMIT 1
             "#,
             song.username,
             song.player_name.as_ref().unwrap()
         )
-        .fetch_all(pool)
+        .fetch_optional(pool)
         .await?;
 
-        if let Some(i) = history.last() {
+        if let Some(i) = history {
             if i.song_id != song.id {
                 add_playback_history(pool, &song).await?;
             }
@@ -76,8 +74,6 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
             add_playback_history(pool, &song).await?;
         }
     }
-
-    sleep(Duration::from_millis(2000)).await;
 
     Ok(())
 }

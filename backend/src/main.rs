@@ -6,6 +6,7 @@ use axum::{routing::get, Router};
 use chrono::Utc;
 use sqlx::postgres::PgPool;
 use std::env;
+use tokio::time::{sleep, Duration};
 
 #[tokio::main]
 async fn main() {
@@ -18,6 +19,7 @@ async fn main() {
     tokio::spawn(async move {
         loop {
             let _ = aura::process(&pool).await;
+            sleep(Duration::from_millis(2000)).await;
         }
     });
 
