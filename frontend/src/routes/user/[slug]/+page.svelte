@@ -2,7 +2,11 @@
   /** @type {import('./$types').PageData} */
 
   export let data;
+  //console.log(data);
   let recent = data['recent'];
+  let topSongs = data['top_songs'];
+  let topArtists = data['top_artists'];
+  let topAlbums = data['top_albums'];
   function millisToMinutes(millis) {
     var minutes = Math.floor(millis / 60000);
     if (minutes >= 60 * 24) {
@@ -23,46 +27,128 @@
     return millisToMinutes(elapsed);
   }
 
-  function getImageUrl(a) {
-    let url = `https://music.frie.ren/rest/getCoverArt?u=debug&p=aPbE2q5Pt8rAzk&f=json&v=1.0.3&c=FrierenRpc&id=al-${a['album_id']}&size=128`;
+  function getImageUrl(id, size = 128) {
+    let url = `https://music.frie.ren/rest/getCoverArt?u=debug&p=aPbE2q5Pt8rAzk&f=json&v=1.0.3&c=FrierenRpc&id=al-${id}&size=${size}`;
 
     return url;
   }
 </script>
 
 <div class="py-12 container h-full mx-auto flex justify-center items-center">
-  <div class="space-y-6 flex flex-col w-4/5 ms:w-auto">
-    <div class="card mx-auto min-w-60 card-hover drop-shadow-2xl">
+  <div class="space-y-4 flex flex-col w-11/12 md:w-4/5">
+    <div class="card mx-auto min-w-60 drop-shadow-xl">
       <header class="card-header flex flex-row items-center">
         <iconify-icon icon="mdi:user-circle" width="72"></iconify-icon>
-        <h3 class="h3 px-4">{data['username']}</h3>
+        <h3 class="h3 px-4">{recent['username']}</h3>
       </header>
       <section class="p-4 gap-4 flex flex-row">
         <div class="flex flex-col">
           <h6 class="h6">Scrobbles</h6>
-          <p class="text-slate-300">{data['scrobbles']}</p>
+          <p class="text-slate-300">{recent['scrobbles']}</p>
         </div>
         <div class="flex flex-col">
           <h6 class="h6">Songs</h6>
-          <p class="text-slate-300">{data['songs']}</p>
+          <p class="text-slate-300">{recent['song_count']}</p>
         </div>
       </section>
     </div>
-    <h3 class="h3 pt-8">Top Albums</h3>
-    <h3 class="h3 pt-8">Recent Tracks</h3>
+    <h3 class="h3 pt-6">Top Albums</h3>
+    <div class="flex overflow-auto gap-4 pb-4">
+      {#each topAlbums as a}
+        <div class="card flex-none w-auto shadow-md variant-soft-surface">
+          <header class="card-header flex flex-col items-center gap-2">
+            <div class="flex-none h-[192px] w-[192px]">
+              <img
+                class="h-full w-full object-cover rounded"
+                src={getImageUrl(a['album_id'], 256)}
+                alt=""
+              />
+            </div>
+            <div class="flex flex-col w-[192px] items-center">
+              <p class="h5 px-4 line-clamp-1">{a.name}</p>
+            </div>
+          </header>
+          <section class="p-4 gap-4 flex flex-row w-[192px]">
+            <div class="flex flex-col">
+              <h6 class="text-slate-400 h6">Plays</h6>
+              <p class="">{a.count}</p>
+            </div>
+          </section>
+        </div>
+      {/each}
+    </div>
+    <h3 class="h3 pt-2">Top Artists</h3>
+    <div class="flex overflow-auto gap-4 pb-4">
+      {#each topArtists as a}
+        <div class="card flex-none w-auto shadow-md variant-soft-surface">
+          <header class="card-header flex flex-col items-center gap-2">
+            <div class="flex-none h-[192px] w-[192px]">
+              <img class="h-full w-full object-cover rounded" src={a['image_url']} alt="" />
+            </div>
+            <div class="flex flex-col w-[192px] items-center">
+              <p class="h5 px-4 line-clamp-1">{a.name}</p>
+            </div>
+          </header>
+          <section class="p-4 gap-4 flex flex-row w-[192px]">
+            <div class="flex flex-col">
+              <h6 class="text-slate-400 h6">Plays</h6>
+              <p class="">{a.count}</p>
+            </div>
+          </section>
+        </div>
+      {/each}
+    </div>
+    <h3 class="h3 pt-2">Top Songs</h3>
     <div class="flex flex-col gap-2">
-      {#each recent as a}
-        <a href="/">
-          <div class="col-auto card card-hover p-2 shadow-md variant-glass-surface">
+      {#each topSongs as a}
+        <a href="/song/{a.song_id}">
+          <div
+            class="col-auto card card-hover p-2 drop-shadow-md variant-glass-surface hover:variant-glass-primary"
+          >
             <div class="flex items-center gap-4">
-              <div class="flex-none h-[48px] w-[48px]">
-                <img class="h-full w-full object-cover rounded" src={getImageUrl(a)} alt="" />
-              </div>
+              <a href="/album/{a.album_id}">
+                <div class="flex-none h-[48px] w-[48px]">
+                  <img
+                    class="h-full w-full object-cover rounded"
+                    src={getImageUrl(a['album_id'])}
+                    alt=""
+                  />
+                </div>
+              </a>
               <div class="grow">
                 <p class="h5 line-clamp-1">{a.title}</p>
                 <p class="text-slate-400 line-clamp-1">{a.artist}</p>
               </div>
-              <div class="flex-none">
+              <div class="flex-none pr-2">
+                <p class="text-slate-400">{a.count} plays</p>
+              </div>
+            </div>
+          </div>
+        </a>
+      {/each}
+    </div>
+    <h3 class="h3 pt-2">Recent Tracks</h3>
+    <div class="flex flex-col gap-2">
+      {#each recent['songs'] as a}
+        <a href="/song/{a.song_id}">
+          <div
+            class="col-auto card card-hover p-2 drop-shadow-md variant-glass-surface hover:variant-glass-primary"
+          >
+            <div class="flex items-center gap-4">
+              <a href="/album/{a.album_id}">
+                <div class="flex-none h-[48px] w-[48px]">
+                  <img
+                    class="h-full w-full object-cover rounded"
+                    src={getImageUrl(a['album_id'])}
+                    alt=""
+                  />
+                </div>
+              </a>
+              <div class="grow">
+                <p class="h5 line-clamp-1">{a.title}</p>
+                <p class="text-slate-400 line-clamp-1">{a.artist}</p>
+              </div>
+              <div class="flex-none pr-2">
                 <p class="text-slate-400">{getDate(a)}</p>
               </div>
             </div>

@@ -42,10 +42,17 @@ async fn main() {
 
     // build our application with a single route
     let app = Router::new()
+        .route("/recent", get(api::recent_plays))
+        .route("/top_songs", get(api::top_songs))
+        .route("/top_artists", get(api::top_artists))
+        .route("/top_albums", get(api::top_albums))
         .route("/np", get(api::now_playing))
         .route("/users", get(api::users))
         .route("/users/:id", get(api::show_user))
-        .route("/users/:id/recent", get(api::recent_plays))
+        .route("/users/:id/recent", get(api::recent_plays_user))
+        .route("/users/:id/top_songs", get(api::top_songs_user))
+        .route("/users/:id/top_artists", get(api::top_artists_user))
+        .route("/users/:id/top_albums", get(api::top_albums_user))
         .route("/raw", get(api::body_json));
 
     // run our app with hyper, listening globally on port 3000

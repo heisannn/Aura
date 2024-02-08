@@ -17,6 +17,7 @@ pub struct SubsonicResponse {
     pub open_subsonic: Option<bool>,
     pub now_playing: Option<NowPlaying>,
     pub album: Option<Album>,
+    pub artist_info: Option<ArtistInfo>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -84,4 +85,12 @@ pub struct Album {
     pub music_brainz_id: Option<String>,
     pub is_compilation: Option<bool>,
     pub sort_name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistInfo {
+    pub small_image_url: Option<String>,
+    pub medium_image_url: Option<String>,
+    pub large_image_url: Option<String>,
 }

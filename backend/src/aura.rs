@@ -58,7 +58,11 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         let history = sqlx::query!(
             r#"
-            SELECT * FROM "playback_history" WHERE "username" = $1 AND "player_name" = $2 ORDER BY "played_at" DESC LIMIT 1
+            SELECT *
+            FROM "playback_history"
+            WHERE "username" = $1 AND "player_name" = $2
+            ORDER BY "played_at" DESC
+            LIMIT 1
             "#,
             song.username,
             song.player_name.as_ref().unwrap()
@@ -163,6 +167,18 @@ async fn get_album_from_id(album_id: &String) -> Result<frieren::Album, ureq::Er
     let body: String = ureq::get(&url).call()?.into_string()?;
     let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
     Ok(navidrome.subsonic_response.album.unwrap())
+}
+
+pub fn get_artist_from_id(artist_id: &String) -> Result<frieren::ArtistInfo, ureq::Error> {
+    let url = format!(
+        "https://music.frie.ren/rest/getArtistInfo.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
+        env::var("FRIEREN_USERNAME").unwrap(),
+        env::var("FRIEREN_PASSWORD").unwrap(),
+        artist_id
+    );
+    let body: String = ureq::get(&url).call()?.into_string()?;
+    let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+    Ok(navidrome.subsonic_response.artist_info.unwrap_or_default())
 }
 
 async fn add_album(pool: &PgPool, album: &frieren::Album) -> anyhow::Result<i32> {
