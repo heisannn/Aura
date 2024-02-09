@@ -166,6 +166,7 @@ async fn get_album_from_id(album_id: &String) -> Result<frieren::Album, ureq::Er
     );
     let body: String = ureq::get(&url).call()?.into_string()?;
     let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+
     Ok(navidrome.subsonic_response.album.unwrap())
 }
 
@@ -176,8 +177,12 @@ pub fn get_artist_from_id(artist_id: &String) -> Result<frieren::ArtistInfo, ure
         env::var("FRIEREN_PASSWORD").unwrap(),
         artist_id
     );
-    let body: String = ureq::get(&url).call()?.into_string()?;
+    let body: String = ureq::get(&url)
+        .timeout(std::time::Duration::from_secs(3))
+        .call()?
+        .into_string()?;
     let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
+
     Ok(navidrome.subsonic_response.artist_info.unwrap_or_default())
 }
 
