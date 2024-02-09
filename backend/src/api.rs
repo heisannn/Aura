@@ -4,6 +4,7 @@ use axum::{
     response::Json,
 };
 use chrono::NaiveDateTime;
+use core::time;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::postgres::PgPool;
@@ -12,7 +13,6 @@ use std::env;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PlaybackHistory {
-    pub id: i32,
     pub title: String,
     pub song_id: String,
     pub album_id: String,
@@ -55,16 +55,25 @@ pub async fn body_string() -> Result<String, ureq::Error> {
         env::var("FRIEREN_USERNAME").unwrap(),
         env::var("FRIEREN_PASSWORD").unwrap()
     );
-    let body: String = ureq::get(&url).call()?.into_string()?;
+    let body: String = ureq::get(&url)
+        .timeout(time::Duration::from_secs(3))
+        .call()?
+        .into_string()?;
+
     Ok(body)
 }
 
 pub async fn body_json() -> Json<Value> {
     let body = body_string().await;
-
-    let navidrome: Navidrome = serde_json::from_str(&body.unwrap()).unwrap_or_default();
-
-    Json(json!(navidrome))
+    match body {
+        Ok(i) => {
+            let navidrome: Navidrome = serde_json::from_str(&i).unwrap_or_default();
+            return Json(json!(navidrome));
+        }
+        Err(e) => Json(json!({
+            "error": e.to_string(),
+        })),
+    }
 }
 
 pub async fn now_playing() -> Json<Value> {
@@ -133,9 +142,12 @@ pub async fn recent_plays(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT *
-        FROM playback_history
-        ORDER BY "played_at" DESC
+        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, ph.username, ph.played_at, ph.player_name, COUNT(ph.song_id) as count
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
+        ORDER BY ph.played_at DESC
         LIMIT $1
         "#,
         pagination.count as i64
@@ -146,40 +158,20 @@ pub async fn recent_plays(pagination: Query<Pagination>) -> Json<Value> {
 
     let mut history: Vec<PlaybackHistory> = Vec::new();
     for rec in recs {
-        let song = sqlx::query!(
-            r#"
-            SELECT * FROM "songs" WHERE "song_id" = $1 LIMIT 1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         history.push(PlaybackHistory {
-            id: rec.id,
-            title: song.title.as_ref().unwrap().into(),
-            song_id: song.song_id.as_ref().unwrap().into(),
-            album_id: song.album_id.as_ref().unwrap().into(),
-            artist: song.artist.as_ref().unwrap().into(),
+            title: rec.title.as_ref().unwrap().into(),
+            song_id: rec.song_id.into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.artist.as_ref().unwrap().into(),
             username: rec.username,
             played_at: rec.played_at,
-            player_name: rec.player_name.unwrap(),
+            player_name: rec.player_name.unwrap_or_default(),
         })
     }
 
-    let scrobble_count = sqlx::query!(
+    let count = sqlx::query!(
         r#"
-        SELECT COUNT("id") as count
-        FROM "playback_history"
-        "#
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-
-    let song_count = sqlx::query!(
-        r#"
-        SELECT COUNT(DISTINCT "song_id") as count
+        SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
         FROM "playback_history"
         "#
     )
@@ -189,8 +181,8 @@ pub async fn recent_plays(pagination: Query<Pagination>) -> Json<Value> {
 
     //Json(json!(recs))
     Json(json!({
-        "scrobbles": scrobble_count.count,
-        "song_count": song_count.count,
+        "scrobbles": count.scrobble_count,
+        "song_count": count.song_count,
         "songs": json!(history),
     }))
 }
@@ -205,10 +197,13 @@ pub async fn recent_plays_user(
 
     let recs = sqlx::query!(
         r#"
-        SELECT *
-        FROM playback_history
-        WHERE username = $1
-        ORDER BY "played_at" DESC
+        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, ph.username, ph.played_at, ph.player_name, COUNT(ph.song_id) as count
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        WHERE ph.username = $1
+        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
+        ORDER BY ph.played_at DESC
         LIMIT $2
         "#,
         id,
@@ -220,42 +215,20 @@ pub async fn recent_plays_user(
 
     let mut history: Vec<PlaybackHistory> = Vec::new();
     for rec in recs {
-        let song = sqlx::query!(
-            r#"
-            SELECT * FROM "songs" WHERE "song_id" = $1 LIMIT 1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         history.push(PlaybackHistory {
-            id: rec.id,
-            title: song.title.as_ref().unwrap().into(),
-            song_id: song.song_id.as_ref().unwrap().into(),
-            album_id: song.album_id.as_ref().unwrap().into(),
-            artist: song.artist.as_ref().unwrap().into(),
+            title: rec.title.as_ref().unwrap().into(),
+            song_id: rec.song_id.into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.artist.as_ref().unwrap().into(),
             username: rec.username,
             played_at: rec.played_at,
-            player_name: rec.player_name.unwrap(),
+            player_name: rec.player_name.unwrap_or_default(),
         })
     }
 
-    let scrobble_count = sqlx::query!(
+    let count = sqlx::query!(
         r#"
-        SELECT COUNT("id") as count
-        FROM "playback_history"
-        WHERE "username" = $1
-        "#,
-        id
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-
-    let song_count = sqlx::query!(
-        r#"
-        SELECT COUNT(DISTINCT "song_id") as count
+        SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
         FROM "playback_history"
         WHERE "username" = $1
         "#,
@@ -268,8 +241,8 @@ pub async fn recent_plays_user(
     //Json(json!(recs))
     Json(json!({
         "username": id,
-        "scrobbles": scrobble_count.count,
-        "song_count": song_count.count,
+        "scrobbles": count.scrobble_count,
+        "song_count": count.song_count,
         "songs": json!(history),
     }))
 }
@@ -281,11 +254,13 @@ pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT song_id, COUNT(*) 
-        FROM playback_history
-        GROUP BY song_id
-        ORDER BY COUNT(*) DESC 
-        LIMIT $1;
+        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
+        ORDER BY count DESC
+        LIMIT $1
         "#,
         pagination.count as i64
     )
@@ -295,34 +270,12 @@ pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
 
     let mut songs: Vec<TopSong> = Vec::new();
     for rec in recs {
-        let song = sqlx::query!(
-            r#"
-            SELECT * FROM "songs" WHERE "song_id" = $1 LIMIT 1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.name as album_name
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         songs.push(TopSong {
-            title: song.title.as_ref().unwrap().into(),
-            song_id: song.song_id.as_ref().unwrap().into(),
-            album_name: album.album_name.as_ref().unwrap().into(),
-            album_id: song.album_id.as_ref().unwrap().into(),
-            artist: song.artist.as_ref().unwrap().into(),
+            title: rec.title.as_ref().unwrap().into(),
+            song_id: rec.song_id.into(),
+            album_name: rec.album_name.as_ref().unwrap().into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.artist.as_ref().unwrap().into(),
             count: rec.count.unwrap_or_default(),
         })
     }
@@ -337,7 +290,11 @@ pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT * FROM "playback_history"
+        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
         "#
     )
     .fetch_all(&pool)
@@ -347,22 +304,9 @@ pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
     let mut top_artists_str: Vec<(String, String)> = Vec::new();
 
     for rec in recs {
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.artist as artist_name, albums.artist_id as artist_id
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         top_artists_str.push((
-            album.artist_name.as_ref().unwrap().into(),
-            album.artist_id.as_ref().unwrap().into(),
+            rec.album_artist.as_ref().unwrap().into(),
+            rec.album_artist_id.as_ref().unwrap().into(),
         ));
     }
 
@@ -404,7 +348,11 @@ pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT * FROM "playback_history"
+        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
         "#
     )
     .fetch_all(&pool)
@@ -414,25 +362,11 @@ pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
     let mut albums: Vec<Album> = Vec::new();
 
     for rec in recs {
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.name as name, albums.album_id as album_id,
-            albums.artist as artist, albums.artist_id as artist_id
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         albums.push(Album {
-            name: album.name.as_ref().unwrap().into(),
-            album_id: album.album_id.as_ref().unwrap().into(),
-            artist: album.artist.as_ref().unwrap().into(),
-            artist_id: album.artist_id.as_ref().unwrap().into(),
+            name: rec.album_name.as_ref().unwrap().into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.album_artist.as_ref().unwrap().into(),
+            artist_id: rec.album_artist_id.as_ref().unwrap().into(),
         });
     }
 
@@ -474,12 +408,14 @@ pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination
 
     let recs = sqlx::query!(
         r#"
-        SELECT song_id, COUNT(*) 
-        FROM playback_history
-        WHERE "username" = $1
-        GROUP BY song_id
-        ORDER BY COUNT(*) DESC 
-        LIMIT $2;
+        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        WHERE ph.username = $1
+        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
+        ORDER BY count DESC
+        LIMIT $2
         "#,
         id,
         pagination.count as i64
@@ -490,34 +426,12 @@ pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination
 
     let mut songs: Vec<TopSong> = Vec::new();
     for rec in recs {
-        let song = sqlx::query!(
-            r#"
-            SELECT * FROM "songs" WHERE "song_id" = $1 LIMIT 1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.name as album_name
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         songs.push(TopSong {
-            title: song.title.as_ref().unwrap().into(),
-            song_id: song.song_id.as_ref().unwrap().into(),
-            album_name: album.album_name.as_ref().unwrap().into(),
-            album_id: song.album_id.as_ref().unwrap().into(),
-            artist: song.artist.as_ref().unwrap().into(),
+            title: rec.title.as_ref().unwrap().into(),
+            song_id: rec.song_id.into(),
+            album_name: rec.album_name.as_ref().unwrap().into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.artist.as_ref().unwrap().into(),
             count: rec.count.unwrap_or_default(),
         })
     }
@@ -535,8 +449,12 @@ pub async fn top_artists_user(
 
     let recs = sqlx::query!(
         r#"
-        SELECT * FROM "playback_history"
-        WHERE "username" = $1
+        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        WHERE ph.username = $1
+        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
         "#,
         id
     )
@@ -547,22 +465,9 @@ pub async fn top_artists_user(
     let mut top_artists_str: Vec<(String, String)> = Vec::new();
 
     for rec in recs {
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.artist as artist_name, albums.artist_id as artist_id
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         top_artists_str.push((
-            album.artist_name.as_ref().unwrap().into(),
-            album.artist_id.as_ref().unwrap().into(),
+            rec.album_artist.as_ref().unwrap().into(),
+            rec.album_artist_id.as_ref().unwrap().into(),
         ));
     }
 
@@ -612,8 +517,12 @@ pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Paginatio
 
     let recs = sqlx::query!(
         r#"
-        SELECT * FROM "playback_history"
-        WHERE "username" = $1
+        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+        FROM playback_history ph
+        JOIN songs s ON ph.song_id = s.song_id
+        JOIN albums a ON s.album_id = a.album_id
+        WHERE ph.username = $1
+        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
         "#,
         id
     )
@@ -624,25 +533,11 @@ pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Paginatio
     let mut albums: Vec<Album> = Vec::new();
 
     for rec in recs {
-        let album = sqlx::query!(
-            r#"
-            SELECT playback_history.song_id, albums.name as name, albums.album_id as album_id,
-            albums.artist as artist, albums.artist_id as artist_id
-            FROM playback_history
-            JOIN songs ON playback_history.song_id = songs.song_id
-            RIGHT JOIN albums ON songs.album_id = albums.album_id
-            WHERE playback_history.song_id = $1
-            "#,
-            rec.song_id
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
         albums.push(Album {
-            name: album.name.as_ref().unwrap().into(),
-            album_id: album.album_id.as_ref().unwrap().into(),
-            artist: album.artist.as_ref().unwrap().into(),
-            artist_id: album.artist_id.as_ref().unwrap().into(),
+            name: rec.album_name.as_ref().unwrap().into(),
+            album_id: rec.album_id.as_ref().unwrap().into(),
+            artist: rec.album_artist.as_ref().unwrap().into(),
+            artist_id: rec.album_artist_id.as_ref().unwrap().into(),
         });
     }
 
