@@ -1,8 +1,8 @@
 /** @type {import('./$types').PageServerLoad} */
 export async function load({ fetch, params }) {
-    const recent = await fetch( `http://192.168.3.7:3000/users/${params.slug}/recent?count=300` );
-    const top_songs = await fetch( `http://192.168.3.7:3000/users/${params.slug}/top_songs?count=10` );
-    const top_artists = await fetch( `http://192.168.3.7:3000/users/${params.slug}/top_artists?count=20` );
+    const recent = await fetch( `http://192.168.3.7:3000/users/${params.slug}/recent?count=10` );
+    const top_songs = await fetch( `http://192.168.3.7:3000/users/${params.slug}/top_songs?count=20` );
+    const top_artists = await fetch( `http://192.168.3.7:3000/users/${params.slug}/top_artists?count=10` );
     const top_albums = await fetch( `http://192.168.3.7:3000/users/${params.slug}/top_albums?count=20` );
     return {
         recent: recent.ok && (await recent.json()),

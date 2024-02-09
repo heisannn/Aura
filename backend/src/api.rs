@@ -1,4 +1,4 @@
-use crate::frieren::{Entry, Navidrome};
+use crate::frieren::Navidrome;
 use axum::{
     extract::{Path, Query},
     response::Json,
@@ -8,7 +8,7 @@ use core::time;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::postgres::PgPool;
-use std::collections::HashMap;
+
 use std::env;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -68,7 +68,7 @@ pub async fn body_json() -> Json<Value> {
     match body {
         Ok(i) => {
             let navidrome: Navidrome = serde_json::from_str(&i).unwrap_or_default();
-            return Json(json!(navidrome));
+            Json(json!(navidrome))
         }
         Err(e) => Json(json!({
             "error": e.to_string(),
@@ -124,9 +124,9 @@ pub async fn show_user(Path(id): Path<String>) -> Json<Value> {
 
     let song = entry.into_iter().find(|i| i.username.eq(&id));
     if let Some(i) = song {
-        return Json(json!(i));
+        Json(json!(i))
     } else {
-        return Json(json!([]));
+        Json(json!([]))
     }
 }
 
@@ -159,10 +159,10 @@ pub async fn recent_plays(pagination: Query<Pagination>) -> Json<Value> {
     let mut history: Vec<PlaybackHistory> = Vec::new();
     for rec in recs {
         history.push(PlaybackHistory {
-            title: rec.title.as_ref().unwrap().into(),
-            song_id: rec.song_id.into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.artist.as_ref().unwrap().into(),
+            title: rec.title.unwrap(),
+            song_id: rec.song_id,
+            album_id: rec.album_id.unwrap(),
+            artist: rec.artist.unwrap(),
             username: rec.username,
             played_at: rec.played_at,
             player_name: rec.player_name.unwrap_or_default(),
@@ -216,10 +216,10 @@ pub async fn recent_plays_user(
     let mut history: Vec<PlaybackHistory> = Vec::new();
     for rec in recs {
         history.push(PlaybackHistory {
-            title: rec.title.as_ref().unwrap().into(),
-            song_id: rec.song_id.into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.artist.as_ref().unwrap().into(),
+            title: rec.title.unwrap(),
+            song_id: rec.song_id,
+            album_id: rec.album_id.unwrap(),
+            artist: rec.artist.unwrap(),
             username: rec.username,
             played_at: rec.played_at,
             player_name: rec.player_name.unwrap_or_default(),
@@ -271,11 +271,11 @@ pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
     let mut songs: Vec<TopSong> = Vec::new();
     for rec in recs {
         songs.push(TopSong {
-            title: rec.title.as_ref().unwrap().into(),
-            song_id: rec.song_id.into(),
-            album_name: rec.album_name.as_ref().unwrap().into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.artist.as_ref().unwrap().into(),
+            title: rec.title.unwrap(),
+            song_id: rec.song_id,
+            album_name: rec.album_name.unwrap(),
+            album_id: rec.album_id.unwrap(),
+            artist: rec.artist.unwrap(),
             count: rec.count.unwrap_or_default(),
         })
     }
@@ -290,47 +290,32 @@ pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
-        "#
+        SELECT COUNT("album_artist") as count, album_artist, album_artist_id
+        FROM
+        (
+            SELECT a.artist as album_artist, a.artist_id as album_artist_id
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            GROUP BY album_artist, album_artist_id, ph.id
+        )
+        GROUP BY album_artist, album_artist_id
+        ORDER BY count DESC
+        LIMIT $1;
+        "#,
+        pagination.count as i64
     )
     .fetch_all(&pool)
     .await
     .unwrap();
 
-    let mut top_artists_str: Vec<(String, String)> = Vec::new();
-
-    for rec in recs {
-        top_artists_str.push((
-            rec.album_artist.as_ref().unwrap().into(),
-            rec.album_artist_id.as_ref().unwrap().into(),
-        ));
-    }
-
-    let mut hashmap: HashMap<(String, String), i32> = HashMap::new();
-    for artist in top_artists_str {
-        let count = hashmap.entry(artist).or_insert(0);
-        *count += 1;
-    }
-
-    let mut vec: Vec<_> = hashmap.iter().collect::<Vec<_>>();
-    vec.sort_by(|a, b| (-a.1).cmp(&(-b.1)));
-
-    if vec.len() >= pagination.count {
-        vec = vec[0..pagination.count].to_vec();
-    }
-
     let mut top_artists: Vec<TopArtist> = Vec::new();
-    for artist in vec {
-        let name = artist.0 .0.to_string();
-        let artist_id = artist.0 .1.to_string();
+    for rec in recs {
+        let artist_id = rec.album_artist_id.unwrap();
         top_artists.push(TopArtist {
-            name: name,
+            name: rec.album_artist.unwrap(),
             artist_id: artist_id.clone(),
-            count: *artist.1,
+            count: rec.count.unwrap() as i32,
             image_url: crate::aura::get_artist_from_id(&artist_id)
                 .unwrap_or_default()
                 .medium_image_url
@@ -348,53 +333,33 @@ pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
 
     let recs = sqlx::query!(
         r#"
-        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
-        "#
+        SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
+        FROM
+        (
+            SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
+        )
+        GROUP BY album_name, album_id, album_artist, album_artist_id
+        ORDER BY count DESC
+        LIMIT $1;
+        "#,
+        pagination.count as i64
     )
     .fetch_all(&pool)
     .await
     .unwrap();
 
-    let mut albums: Vec<Album> = Vec::new();
-
-    for rec in recs {
-        albums.push(Album {
-            name: rec.album_name.as_ref().unwrap().into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.album_artist.as_ref().unwrap().into(),
-            artist_id: rec.album_artist_id.as_ref().unwrap().into(),
-        });
-    }
-
-    let mut hashmap: HashMap<Album, i32> = HashMap::new();
-    for album in albums {
-        let count = hashmap.entry(album).or_insert(0);
-        *count += 1;
-    }
-
-    let mut vec: Vec<_> = hashmap.iter().collect::<Vec<_>>();
-    vec.sort_by(|a, b| (-a.1).cmp(&(-b.1)));
-
-    if vec.len() >= pagination.count {
-        vec = vec[0..pagination.count].to_vec();
-    }
-
     let mut top_albums: Vec<TopAlbum> = Vec::new();
-    for album in vec {
-        let name = album.0.name.to_string();
-        let album_id = album.0.album_id.to_string();
-        let artist = album.0.artist.to_string();
-        let artist_id = album.0.artist_id.to_string();
+    for rec in recs {
         top_albums.push(TopAlbum {
-            name: name,
-            album_id: album_id,
-            artist: artist,
-            artist_id: artist_id,
-            count: *album.1,
+            name: rec.album_name.unwrap(),
+            album_id: rec.album_id.unwrap(),
+            artist: rec.album_artist.unwrap(),
+            artist_id: rec.album_artist_id.unwrap(),
+            count: rec.count.unwrap() as i32,
         })
     }
 
@@ -427,11 +392,11 @@ pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination
     let mut songs: Vec<TopSong> = Vec::new();
     for rec in recs {
         songs.push(TopSong {
-            title: rec.title.as_ref().unwrap().into(),
-            song_id: rec.song_id.into(),
-            album_name: rec.album_name.as_ref().unwrap().into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.artist.as_ref().unwrap().into(),
+            title: rec.title.unwrap(),
+            song_id: rec.song_id,
+            album_name: rec.album_name.unwrap(),
+            album_id: rec.album_id.unwrap(),
+            artist: rec.artist.unwrap(),
             count: rec.count.unwrap_or_default(),
         })
     }
@@ -449,49 +414,34 @@ pub async fn top_artists_user(
 
     let recs = sqlx::query!(
         r#"
-        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        WHERE ph.username = $1
-        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
+        SELECT COUNT("album_artist") as count, album_artist, album_artist_id
+        FROM
+        (
+            SELECT a.artist as album_artist, a.artist_id as album_artist_id
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            WHERE ph.username = $1
+            GROUP BY album_artist, album_artist_id, ph.id
+        )
+        GROUP BY album_artist, album_artist_id
+        ORDER BY count DESC
+        LIMIT $2;
         "#,
-        id
+        id,
+        pagination.count as i64
     )
     .fetch_all(&pool)
     .await
     .unwrap();
 
-    let mut top_artists_str: Vec<(String, String)> = Vec::new();
-
-    for rec in recs {
-        top_artists_str.push((
-            rec.album_artist.as_ref().unwrap().into(),
-            rec.album_artist_id.as_ref().unwrap().into(),
-        ));
-    }
-
-    let mut hashmap: HashMap<(String, String), i32> = HashMap::new();
-    for artist in top_artists_str {
-        let count = hashmap.entry(artist).or_insert(0);
-        *count += 1;
-    }
-
-    let mut vec: Vec<_> = hashmap.iter().collect::<Vec<_>>();
-    vec.sort_by(|a, b| (-a.1).cmp(&(-b.1)));
-
-    if vec.len() >= pagination.count {
-        vec = vec[0..pagination.count].to_vec();
-    }
-
     let mut top_artists: Vec<TopArtist> = Vec::new();
-    for artist in vec {
-        let name = artist.0 .0.to_string();
-        let artist_id = artist.0 .1.to_string();
+    for rec in recs {
+        let artist_id = rec.album_artist_id.unwrap();
         top_artists.push(TopArtist {
-            name: name,
+            name: rec.album_artist.unwrap(),
             artist_id: artist_id.clone(),
-            count: *artist.1,
+            count: rec.count.unwrap() as i32,
             image_url: crate::aura::get_artist_from_id(&artist_id)
                 .unwrap_or_default()
                 .medium_image_url
@@ -517,55 +467,35 @@ pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Paginatio
 
     let recs = sqlx::query!(
         r#"
-        SELECT s.title, ph.song_id, a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        WHERE ph.username = $1
-        GROUP BY s.title, ph.song_id, a.artist, a.artist_id, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
+        SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
+        FROM
+        (
+            SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            WHERE ph.username = $1
+            GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
+        )
+        GROUP BY album_name, album_id, album_artist, album_artist_id
+        ORDER BY count DESC
+        LIMIT $2;
         "#,
-        id
+        id,
+        pagination.count as i64
     )
     .fetch_all(&pool)
     .await
     .unwrap();
 
-    let mut albums: Vec<Album> = Vec::new();
-
-    for rec in recs {
-        albums.push(Album {
-            name: rec.album_name.as_ref().unwrap().into(),
-            album_id: rec.album_id.as_ref().unwrap().into(),
-            artist: rec.album_artist.as_ref().unwrap().into(),
-            artist_id: rec.album_artist_id.as_ref().unwrap().into(),
-        });
-    }
-
-    let mut hashmap: HashMap<Album, i32> = HashMap::new();
-    for album in albums {
-        let count = hashmap.entry(album).or_insert(0);
-        *count += 1;
-    }
-
-    let mut vec: Vec<_> = hashmap.iter().collect::<Vec<_>>();
-    vec.sort_by(|a, b| (-a.1).cmp(&(-b.1)));
-
-    if vec.len() >= pagination.count {
-        vec = vec[0..pagination.count].to_vec();
-    }
-
     let mut top_albums: Vec<TopAlbum> = Vec::new();
-    for album in vec {
-        let name = album.0.name.to_string();
-        let album_id = album.0.album_id.to_string();
-        let artist = album.0.artist.to_string();
-        let artist_id = album.0.artist_id.to_string();
+    for rec in recs {
         top_albums.push(TopAlbum {
-            name: name,
-            album_id: album_id,
-            artist: artist,
-            artist_id: artist_id,
-            count: *album.1,
+            name: rec.album_name.unwrap(),
+            album_id: rec.album_id.unwrap(),
+            artist: rec.album_artist.unwrap(),
+            artist_id: rec.album_artist_id.unwrap(),
+            count: rec.count.unwrap() as i32,
         })
     }
 
