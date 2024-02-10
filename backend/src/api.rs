@@ -452,14 +452,6 @@ pub async fn top_artists_user(
     Json(json!(top_artists))
 }
 
-#[derive(Eq, Hash, PartialEq)]
-struct Album {
-    pub name: String,
-    pub album_id: String,
-    pub artist: String,
-    pub artist_id: String,
-}
-
 pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Pagination>) -> Json<Value> {
     let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
         .await
