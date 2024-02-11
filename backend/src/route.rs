@@ -1,0 +1,25 @@
+use crate::api;
+use std::sync::Arc;
+
+use crate::AppState;
+use axum::{routing::get, Router};
+
+pub fn create_router(app_state: Arc<AppState>) -> Router {
+    let user_routes = Router::new()
+        .route("/", get(api::users))
+        .route("/:id", get(api::show_user))
+        .route("/:id/recent", get(api::recent_plays_user))
+        .route("/:id/top_songs", get(api::top_songs_user))
+        .route("/:id/top_artists", get(api::top_artists_user))
+        .route("/:id/top_albums", get(api::top_albums_user));
+
+    Router::new()
+        .route("/recent", get(api::recent_plays))
+        .route("/top_songs", get(api::top_songs))
+        .route("/top_artists", get(api::top_artists))
+        .route("/top_albums", get(api::top_albums))
+        .route("/np", get(api::now_playing))
+        .nest("/users", user_routes)
+        .route("/raw", get(api::body_json))
+        .with_state(app_state)
+}

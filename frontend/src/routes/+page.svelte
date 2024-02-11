@@ -86,7 +86,7 @@
             <section class="p-4 gap-4 flex flex-row w-[150px]">
               <div class="flex flex-col">
                 <h6 class="text-slate-400 h6">Plays</h6>
-                <div class="placeholder animate-pulse" />
+                <div class="mt-2 placeholder animate-pulse"></div>
               </div>
             </section>
           </div>

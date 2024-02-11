@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::env;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -93,4 +94,37 @@ pub struct ArtistInfo {
     pub small_image_url: Option<String>,
     pub medium_image_url: Option<String>,
     pub large_image_url: Option<String>,
+}
+
+pub fn get_album_from_id(album_id: &String) -> Result<Album, anyhow::Error> {
+    let url = format!(
+        "https://music.frie.ren/rest/getAlbum.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
+        env::var("FRIEREN_USERNAME").unwrap(),
+        env::var("FRIEREN_PASSWORD").unwrap(),
+        album_id
+    );
+    let body: String = ureq::get(&url)
+        .timeout(std::time::Duration::from_secs(3))
+        .call()?
+        .into_string()?;
+    let navidrome: Navidrome = serde_json::from_str(&body).unwrap();
+
+    Ok(navidrome.subsonic_response.album.unwrap())
+}
+
+#[allow(dead_code)]
+pub fn get_artist_from_id(artist_id: &String) -> Result<ArtistInfo, anyhow::Error> {
+    let url = format!(
+        "https://music.frie.ren/rest/getArtistInfo.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
+        env::var("FRIEREN_USERNAME").unwrap(),
+        env::var("FRIEREN_PASSWORD").unwrap(),
+        artist_id
+    );
+    let body: String = ureq::get(&url)
+        .timeout(std::time::Duration::from_secs(3))
+        .call()?
+        .into_string()?;
+    let navidrome: Navidrome = serde_json::from_str(&body).unwrap();
+
+    Ok(navidrome.subsonic_response.artist_info.unwrap_or_default())
 }

@@ -1,28 +1,27 @@
 mod api;
 mod aura;
 mod frieren;
+mod route;
 mod spotify;
 
-use axum::{routing::get, Router};
 use chrono::Utc;
-use sqlx::postgres::PgPool;
+use route::create_router;
+use sqlx::{postgres::PgPool, Pool, Postgres};
 use std::env;
+use std::sync::Arc;
 use tokio::time::{sleep, Duration};
+
+pub struct AppState {
+    db: Pool<Postgres>,
+}
 
 #[tokio::main]
 async fn main() {
-    let _ = dotenvy::dotenv();
+    dotenvy::dotenv().ok();
 
     let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
         .await
         .unwrap();
-
-    tokio::spawn(async move {
-        loop {
-            let _ = aura::process(&pool).await;
-            sleep(Duration::from_millis(2000)).await;
-        }
-    });
 
     let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
 
@@ -42,19 +41,14 @@ async fn main() {
     //     .init();
 
     // build our application with a single route
-    let app = Router::new()
-        .route("/recent", get(api::recent_plays))
-        .route("/top_songs", get(api::top_songs))
-        .route("/top_artists", get(api::top_artists))
-        .route("/top_albums", get(api::top_albums))
-        .route("/np", get(api::now_playing))
-        .route("/users", get(api::users))
-        .route("/users/:id", get(api::show_user))
-        .route("/users/:id/recent", get(api::recent_plays_user))
-        .route("/users/:id/top_songs", get(api::top_songs_user))
-        .route("/users/:id/top_artists", get(api::top_artists_user))
-        .route("/users/:id/top_albums", get(api::top_albums_user))
-        .route("/raw", get(api::body_json));
+    let app = create_router(Arc::new(AppState { db: pool.clone() }));
+
+    tokio::spawn(async move {
+        loop {
+            let _ = aura::process(&pool).await;
+            sleep(Duration::from_millis(2000)).await;
+        }
+    });
 
     // run our app with hyper, listening globally on port 3000
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();

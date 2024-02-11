@@ -1,25 +1,26 @@
-use crate::frieren::Navidrome;
+use crate::{aura, frieren::Navidrome};
 use axum::{
-    extract::{Path, Query},
+    extract::{Path, Query, State},
     response::Json,
 };
 use chrono::NaiveDateTime;
 use core::time;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use sqlx::postgres::PgPool;
-
 use std::env;
+use std::sync::Arc;
+
+use crate::AppState;
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct PlaybackHistory {
-    pub title: String,
+    pub title: Option<String>,
     pub song_id: String,
-    pub album_id: String,
-    pub artist: String,
+    pub album_id: Option<String>,
+    pub artist: Option<String>,
     pub username: String,
     pub played_at: NaiveDateTime,
-    pub player_name: String,
+    pub player_name: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -49,7 +50,7 @@ pub struct TopArtist {
     pub image_url: String,
 }
 
-pub async fn body_string() -> Result<String, ureq::Error> {
+pub async fn body_string() -> Result<String, anyhow::Error> {
     let url = format!(
         "https://music.frie.ren/rest/getNowPlaying.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json",
         env::var("FRIEREN_USERNAME").unwrap(),
@@ -130,128 +131,30 @@ pub async fn show_user(Path(id): Path<String>) -> Json<Value> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct Pagination {
-    count: usize,
+    count: i64,
 }
 
-pub async fn recent_plays(pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
-    let recs = sqlx::query!(
-        r#"
-        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, ph.username, ph.played_at, ph.player_name, COUNT(ph.song_id) as count
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
-        ORDER BY ph.played_at DESC
-        LIMIT $1
-        "#,
-        pagination.count as i64
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-
-    let mut history: Vec<PlaybackHistory> = Vec::new();
-    for rec in recs {
-        history.push(PlaybackHistory {
-            title: rec.title.unwrap(),
-            song_id: rec.song_id,
-            album_id: rec.album_id.unwrap(),
-            artist: rec.artist.unwrap(),
-            username: rec.username,
-            played_at: rec.played_at,
-            player_name: rec.player_name.unwrap_or_default(),
-        })
-    }
-
-    let count = sqlx::query!(
-        r#"
-        SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
-        FROM "playback_history"
-        "#
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-
-    //Json(json!(recs))
-    Json(json!({
-        "scrobbles": count.scrobble_count,
-        "song_count": count.song_count,
-        "songs": json!(history),
-    }))
+pub async fn recent_plays(
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
+    aura::get_recent_plays("music.frie.ren", pagination.count, &data.db).await
 }
 
 pub async fn recent_plays_user(
     Path(id): Path<String>,
     pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
-    let recs = sqlx::query!(
-        r#"
-        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, ph.username, ph.played_at, ph.player_name, COUNT(ph.song_id) as count
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        WHERE ph.username = $1
-        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name, ph.username, ph.played_at, ph.player_name
-        ORDER BY ph.played_at DESC
-        LIMIT $2
-        "#,
-        id,
-        pagination.count as i64
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
-
-    let mut history: Vec<PlaybackHistory> = Vec::new();
-    for rec in recs {
-        history.push(PlaybackHistory {
-            title: rec.title.unwrap(),
-            song_id: rec.song_id,
-            album_id: rec.album_id.unwrap(),
-            artist: rec.artist.unwrap(),
-            username: rec.username,
-            played_at: rec.played_at,
-            player_name: rec.player_name.unwrap_or_default(),
-        })
-    }
-
-    let count = sqlx::query!(
-        r#"
-        SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
-        FROM "playback_history"
-        WHERE "username" = $1
-        "#,
-        id
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-
-    //Json(json!(recs))
-    Json(json!({
-        "username": id,
-        "scrobbles": count.scrobble_count,
-        "song_count": count.song_count,
-        "songs": json!(history),
-    }))
+    aura::get_recent_plays(&id, pagination.count, &data.db).await
 }
 
-pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
+pub async fn top_songs(
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
     let recs = sqlx::query!(
         r#"
         SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
@@ -264,7 +167,7 @@ pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
         "#,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 
@@ -283,11 +186,10 @@ pub async fn top_songs(pagination: Query<Pagination>) -> Json<Value> {
     Json(json!(songs))
 }
 
-pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
+pub async fn top_artists(
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
     let recs = sqlx::query!(
         r#"
         SELECT COUNT("album_artist") as count, album_artist, album_artist_id
@@ -305,30 +207,31 @@ pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
         "#,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 
     let mut top_artists: Vec<TopArtist> = Vec::new();
-    let token = crate::spotify::get_access_token().unwrap_or_default();
     for rec in recs {
         let artist_name = rec.album_artist.unwrap();
+        let artist_id = rec.album_artist_id.unwrap();
         top_artists.push(TopArtist {
             name: artist_name.clone(),
-            artist_id: rec.album_artist_id.unwrap(),
+            artist_id: artist_id.clone(),
             count: rec.count.unwrap() as i32,
-            image_url: crate::spotify::get_artist_image(&artist_name, &token).unwrap_or_default(),
+            image_url: aura::get_artist_image(&artist_id, &artist_name, &data.db)
+                .await
+                .unwrap_or_default(),
         })
     }
 
     Json(json!(top_artists))
 }
 
-pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
+pub async fn top_albums(
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
     let recs = sqlx::query!(
         r#"
         SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
@@ -346,7 +249,7 @@ pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
         "#,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 
@@ -364,11 +267,11 @@ pub async fn top_albums(pagination: Query<Pagination>) -> Json<Value> {
     Json(json!(top_albums))
 }
 
-pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
+pub async fn top_songs_user(
+    Path(id): Path<String>,
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
     let recs = sqlx::query!(
         r#"
         SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
@@ -383,7 +286,7 @@ pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination
         id,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 
@@ -405,11 +308,8 @@ pub async fn top_songs_user(Path(id): Path<String>, pagination: Query<Pagination
 pub async fn top_artists_user(
     Path(id): Path<String>,
     pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
     let recs = sqlx::query!(
         r#"
         SELECT COUNT("album_artist") as count, album_artist, album_artist_id
@@ -429,30 +329,32 @@ pub async fn top_artists_user(
         id,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 
     let mut top_artists: Vec<TopArtist> = Vec::new();
-    let token = crate::spotify::get_access_token().unwrap_or_default();
     for rec in recs {
         let artist_name = rec.album_artist.unwrap();
+        let artist_id = rec.album_artist_id.unwrap();
         top_artists.push(TopArtist {
             name: artist_name.clone(),
-            artist_id: rec.album_artist_id.unwrap(),
+            artist_id: artist_id.clone(),
             count: rec.count.unwrap() as i32,
-            image_url: crate::spotify::get_artist_image(&artist_name, &token).unwrap_or_default(),
+            image_url: aura::get_artist_image(&artist_id, &artist_name, &data.db)
+                .await
+                .unwrap_or_default(),
         })
     }
 
     Json(json!(top_artists))
 }
 
-pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Pagination>) -> Json<Value> {
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
-        .await
-        .unwrap();
-
+pub async fn top_albums_user(
+    Path(id): Path<String>,
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
     let recs = sqlx::query!(
         r#"
         SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
@@ -472,7 +374,7 @@ pub async fn top_albums_user(Path(id): Path<String>, pagination: Query<Paginatio
         id,
         pagination.count as i64
     )
-    .fetch_all(&pool)
+    .fetch_all(&data.db)
     .await
     .unwrap();
 

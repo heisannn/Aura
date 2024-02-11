@@ -1,8 +1,14 @@
 use crate::{api, frieren};
+use axum::Json;
 use chrono::Utc;
+use serde_json::{json, Value};
 use sqlx::postgres::PgPool;
+use sqlx::{Pool, Postgres};
 use std::env;
 use tokio::time::{sleep, Duration};
+
+use crate::api::{PlaybackHistory, TopAlbum, TopArtist, TopSong};
+use crate::spotify;
 
 pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
     let body = api::body_string().await?;
@@ -39,7 +45,7 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
 
         if albums.is_empty() {
-            let album = get_album_from_id(&song.album_id).await;
+            let album = frieren::get_album_from_id(&song.album_id);
             let _ = add_album(pool, &album?).await;
         }
 
@@ -157,35 +163,6 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
     Ok(rec.id)
 }
 
-async fn get_album_from_id(album_id: &String) -> Result<frieren::Album, ureq::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getAlbum.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        album_id
-    );
-    let body: String = ureq::get(&url).call()?.into_string()?;
-    let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
-
-    Ok(navidrome.subsonic_response.album.unwrap())
-}
-
-pub fn get_artist_from_id(artist_id: &String) -> Result<frieren::ArtistInfo, ureq::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getArtistInfo.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        artist_id
-    );
-    let body: String = ureq::get(&url)
-        .timeout(std::time::Duration::from_secs(3))
-        .call()?
-        .into_string()?;
-    let navidrome: frieren::Navidrome = serde_json::from_str(&body).unwrap();
-
-    Ok(navidrome.subsonic_response.artist_info.unwrap_or_default())
-}
-
 async fn add_album(pool: &PgPool, album: &frieren::Album) -> anyhow::Result<i32> {
     let rec = sqlx::query!(
         r#"
@@ -207,4 +184,153 @@ async fn add_album(pool: &PgPool, album: &frieren::Album) -> anyhow::Result<i32>
     println!("insert {} into album", album.name.as_ref().unwrap());
 
     Ok(rec.id)
+}
+
+struct Artist {
+    name: String,
+    artist_id: String,
+    image_url: Option<String>,
+}
+
+pub async fn get_artist_image(
+    id: &str,
+    artist_name: &str,
+    db: &Pool<Postgres>,
+) -> anyhow::Result<String, anyhow::Error> {
+    let artist = sqlx::query_as!(
+        Artist,
+        r#"
+        SELECT "name", "artist_id", "image_url"
+        FROM "artists"
+        WHERE "artist_id" = $1
+        "#,
+        id
+    )
+    .fetch_optional(db)
+    .await?;
+
+    if let Some(i) = artist {
+        if let Some(image_url) = i.image_url {
+            Ok(image_url)
+        } else {
+            let album = sqlx::query!(
+                r#"
+                SELECT "cover_art", "id"
+                FROM "albums"
+                WHERE "artist_id" = $1
+                "#,
+                id,
+            )
+            .fetch_one(db)
+            .await?;
+
+            let cover_url = format!("https://music.frie.ren/rest/getCoverArt?u={}&p={}&f=json&v=1.0.3&c=FrierenRpc&id={}&size=300",
+                env::var("FRIEREN_USERNAME").unwrap(),
+                env::var("FRIEREN_PASSWORD").unwrap(),
+                album.cover_art.unwrap_or_default());
+
+            Ok(cover_url)
+        }
+    } else {
+        let token = spotify::get_access_token()?;
+        let image_url = spotify::get_artist_image(artist_name, &token)?;
+
+        let artist = Artist {
+            name: artist_name.to_string(),
+            artist_id: id.to_string(),
+            image_url: image_url,
+        };
+
+        let rec = sqlx::query!(
+            r#"
+            INSERT INTO "artists" ("name", "artist_id", "image_url")
+            VALUES ($1, $2, $3)
+            RETURNING image_url
+            "#,
+            artist.name,
+            artist.artist_id,
+            artist.image_url,
+        )
+        .fetch_one(db)
+        .await?;
+
+        Ok(rec.image_url.unwrap_or_default())
+    }
+}
+
+pub async fn get_recent_plays(id: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
+    let history: Vec<PlaybackHistory>;
+    let song_count: i64;
+    let scrobbles: i64;
+
+    if id == "music.frie.ren" {
+        history = sqlx::query_as!(
+            PlaybackHistory,
+            r#"
+            SELECT s.title, ph.song_id, s.artist, a.album_id, ph.username, ph.played_at, ph.player_name
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            GROUP BY s.title, ph.song_id, s.artist, a.album_id, ph.username, ph.played_at, ph.player_name
+            ORDER BY ph.played_at DESC
+            LIMIT $1
+            "#,
+            count
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+
+        let count = sqlx::query!(
+            r#"
+            SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
+            FROM "playback_history"
+            "#
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        scrobbles = count.scrobble_count.unwrap_or_default();
+        song_count = count.song_count.unwrap_or_default();
+    } else {
+        history = sqlx::query_as!(
+            PlaybackHistory,
+            r#"
+            SELECT s.title, ph.song_id, s.artist, a.album_id, ph.username, ph.played_at, ph.player_name
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            WHERE ph.username = $1
+            GROUP BY s.title, ph.song_id, s.artist, a.album_id, ph.username, ph.played_at, ph.player_name
+            ORDER BY ph.played_at DESC
+            LIMIT $2
+            "#,
+            id,
+            count
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+
+        let count = sqlx::query!(
+            r#"
+            SELECT COUNT("id") as scrobble_count, COUNT(DISTINCT "song_id") as song_count
+            FROM "playback_history"
+            WHERE "username" = $1
+            "#,
+            id
+        )
+        .fetch_one(db)
+        .await
+        .unwrap();
+        scrobbles = count.scrobble_count.unwrap_or_default();
+        song_count = count.song_count.unwrap_or_default();
+    }
+
+    Json(json!({
+        "username": id.to_string(),
+        "scrobbles": scrobbles,
+        "song_count": song_count,
+        "songs": json!(history),
+    }))
 }

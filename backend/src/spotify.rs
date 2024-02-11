@@ -74,7 +74,7 @@ pub fn get_access_token() -> anyhow::Result<String, anyhow::Error> {
 pub fn get_artist_image(
     artist_name: &str,
     token: &String,
-) -> anyhow::Result<String, anyhow::Error> {
+) -> anyhow::Result<Option<String>, anyhow::Error> {
     let resp = ureq::get("https://api.spotify.com/v1/search")
         .set("Authorization", format!("Bearer {token}").as_str())
         .query("q", artist_name)
@@ -93,19 +93,19 @@ pub fn get_artist_image(
         for artist in same_name_artists {
             if let Some(image) = &artist.images {
                 if let Some(i) = image.first() {
-                    return Ok(i.url.to_owned());
+                    return Ok(Some(i.url.to_owned()));
                 }
             }
         }
     } else if let Some(artist) = artists.first() {
         if let Some(image) = &artist.images {
             if let Some(i) = image.first() {
-                return Ok(i.url.to_owned());
+                return Ok(Some(i.url.to_owned()));
             }
         }
     }
 
-    Ok(String::new())
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -117,7 +117,9 @@ mod tests {
     #[test]
     fn it_works() {
         let token = get_access_token().unwrap();
-        let artist_image_url = get_artist_image("鹿乃", &token).unwrap();
+        let artist_image_url = get_artist_image("鹿乃", &token)
+            .unwrap()
+            .unwrap_or_default();
 
         println!("{}", artist_image_url);
     }
