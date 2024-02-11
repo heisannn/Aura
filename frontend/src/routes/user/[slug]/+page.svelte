@@ -64,7 +64,8 @@
               />
             </div>
             <div class="flex flex-col w-[150px] items-center">
-              <p class="h5 px-4 line-clamp-1">{a.name}</p>
+              <p class="h5 line-clamp-1">{a.name}</p>
+              <p class="text-slate-300 line-clamp-1">{a.artist}</p>
             </div>
           </header>
           <section class="p-4 gap-4 flex flex-row w-[150px]">
@@ -103,7 +104,7 @@
                 <img class="h-full w-full object-cover rounded" src={a['image_url']} alt="" />
               </div>
               <div class="flex flex-col w-[150px] items-center">
-                <p class="h5 px-4 line-clamp-1">{a.name}</p>
+                <p class="h5 line-clamp-1">{a.name}</p>
               </div>
             </header>
             <section class="p-4 gap-4 flex flex-row w-[150px]">

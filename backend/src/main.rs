@@ -1,6 +1,7 @@
 mod api;
 mod aura;
 mod frieren;
+mod spotify;
 
 use axum::{routing::get, Router};
 use chrono::Utc;

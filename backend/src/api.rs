@@ -310,16 +310,14 @@ pub async fn top_artists(pagination: Query<Pagination>) -> Json<Value> {
     .unwrap();
 
     let mut top_artists: Vec<TopArtist> = Vec::new();
+    let token = crate::spotify::get_access_token().unwrap_or_default();
     for rec in recs {
-        let artist_id = rec.album_artist_id.unwrap();
+        let artist_name = rec.album_artist.unwrap();
         top_artists.push(TopArtist {
-            name: rec.album_artist.unwrap(),
-            artist_id: artist_id.clone(),
+            name: artist_name.clone(),
+            artist_id: rec.album_artist_id.unwrap(),
             count: rec.count.unwrap() as i32,
-            image_url: crate::aura::get_artist_from_id(&artist_id)
-                .unwrap_or_default()
-                .medium_image_url
-                .unwrap_or_default(),
+            image_url: crate::spotify::get_artist_image(&artist_name, &token).unwrap_or_default(),
         })
     }
 
@@ -436,16 +434,14 @@ pub async fn top_artists_user(
     .unwrap();
 
     let mut top_artists: Vec<TopArtist> = Vec::new();
+    let token = crate::spotify::get_access_token().unwrap_or_default();
     for rec in recs {
-        let artist_id = rec.album_artist_id.unwrap();
+        let artist_name = rec.album_artist.unwrap();
         top_artists.push(TopArtist {
-            name: rec.album_artist.unwrap(),
-            artist_id: artist_id.clone(),
+            name: artist_name.clone(),
+            artist_id: rec.album_artist_id.unwrap(),
             count: rec.count.unwrap() as i32,
-            image_url: crate::aura::get_artist_from_id(&artist_id)
-                .unwrap_or_default()
-                .medium_image_url
-                .unwrap_or_default(),
+            image_url: crate::spotify::get_artist_image(&artist_name, &token).unwrap_or_default(),
         })
     }
 
