@@ -25,28 +25,28 @@ pub struct PlaybackHistory {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct TopSong {
-    pub title: String,
-    pub song_id: String,
-    pub album_name: String,
-    pub album_id: String,
-    pub artist: String,
-    pub count: i64,
+    pub title: Option<String>,
+    pub song_id: Option<String>,
+    pub album_name: Option<String>,
+    pub album_id: Option<String>,
+    pub artist: Option<String>,
+    pub count: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct TopAlbum {
-    pub name: String,
-    pub album_id: String,
-    pub artist: String,
-    pub artist_id: String,
-    pub count: i32,
+    pub name: Option<String>,
+    pub album_id: Option<String>,
+    pub artist: Option<String>,
+    pub artist_id: Option<String>,
+    pub count: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Eq, Hash, PartialEq)]
 pub struct TopArtist {
     pub name: String,
     pub artist_id: String,
-    pub count: i32,
+    pub count: i64,
     pub image_url: String,
 }
 
@@ -155,116 +155,7 @@ pub async fn top_songs(
     pagination: Query<Pagination>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
-        ORDER BY count DESC
-        LIMIT $1
-        "#,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
-
-    let mut songs: Vec<TopSong> = Vec::new();
-    for rec in recs {
-        songs.push(TopSong {
-            title: rec.title.unwrap(),
-            song_id: rec.song_id,
-            album_name: rec.album_name.unwrap(),
-            album_id: rec.album_id.unwrap(),
-            artist: rec.artist.unwrap(),
-            count: rec.count.unwrap_or_default(),
-        })
-    }
-
-    Json(json!(songs))
-}
-
-pub async fn top_artists(
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT COUNT("album_artist") as count, album_artist, album_artist_id
-        FROM
-        (
-            SELECT a.artist as album_artist, a.artist_id as album_artist_id
-            FROM playback_history ph
-            JOIN songs s ON ph.song_id = s.song_id
-            JOIN albums a ON s.album_id = a.album_id
-            GROUP BY album_artist, album_artist_id, ph.id
-        )
-        GROUP BY album_artist, album_artist_id
-        ORDER BY count DESC
-        LIMIT $1;
-        "#,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
-
-    let mut top_artists: Vec<TopArtist> = Vec::new();
-    for rec in recs {
-        let artist_name = rec.album_artist.unwrap();
-        let artist_id = rec.album_artist_id.unwrap();
-        top_artists.push(TopArtist {
-            name: artist_name.clone(),
-            artist_id: artist_id.clone(),
-            count: rec.count.unwrap() as i32,
-            image_url: aura::get_artist_image(&artist_id, &artist_name, &data.db)
-                .await
-                .unwrap_or_default(),
-        })
-    }
-
-    Json(json!(top_artists))
-}
-
-pub async fn top_albums(
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
-        FROM
-        (
-            SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-            FROM playback_history ph
-            JOIN songs s ON ph.song_id = s.song_id
-            JOIN albums a ON s.album_id = a.album_id
-            GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
-        )
-        GROUP BY album_name, album_id, album_artist, album_artist_id
-        ORDER BY count DESC
-        LIMIT $1;
-        "#,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
-
-    let mut top_albums: Vec<TopAlbum> = Vec::new();
-    for rec in recs {
-        top_albums.push(TopAlbum {
-            name: rec.album_name.unwrap(),
-            album_id: rec.album_id.unwrap(),
-            artist: rec.album_artist.unwrap(),
-            artist_id: rec.album_artist_id.unwrap(),
-            count: rec.count.unwrap() as i32,
-        })
-    }
-
-    Json(json!(top_albums))
+    aura::get_top_songs("music.frie.ren", pagination.count, &data.db).await
 }
 
 pub async fn top_songs_user(
@@ -272,82 +163,14 @@ pub async fn top_songs_user(
     pagination: Query<Pagination>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
-        FROM playback_history ph
-        JOIN songs s ON ph.song_id = s.song_id
-        JOIN albums a ON s.album_id = a.album_id
-        WHERE ph.username = $1
-        GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
-        ORDER BY count DESC
-        LIMIT $2
-        "#,
-        id,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
-
-    let mut songs: Vec<TopSong> = Vec::new();
-    for rec in recs {
-        songs.push(TopSong {
-            title: rec.title.unwrap(),
-            song_id: rec.song_id,
-            album_name: rec.album_name.unwrap(),
-            album_id: rec.album_id.unwrap(),
-            artist: rec.artist.unwrap(),
-            count: rec.count.unwrap_or_default(),
-        })
-    }
-
-    Json(json!(songs))
+    aura::get_top_songs(&id, pagination.count, &data.db).await
 }
 
-pub async fn top_artists_user(
-    Path(id): Path<String>,
+pub async fn top_albums(
     pagination: Query<Pagination>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT COUNT("album_artist") as count, album_artist, album_artist_id
-        FROM
-        (
-            SELECT a.artist as album_artist, a.artist_id as album_artist_id
-            FROM playback_history ph
-            JOIN songs s ON ph.song_id = s.song_id
-            JOIN albums a ON s.album_id = a.album_id
-            WHERE ph.username = $1
-            GROUP BY album_artist, album_artist_id, ph.id
-        )
-        GROUP BY album_artist, album_artist_id
-        ORDER BY count DESC
-        LIMIT $2;
-        "#,
-        id,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
-
-    let mut top_artists: Vec<TopArtist> = Vec::new();
-    for rec in recs {
-        let artist_name = rec.album_artist.unwrap();
-        let artist_id = rec.album_artist_id.unwrap();
-        top_artists.push(TopArtist {
-            name: artist_name.clone(),
-            artist_id: artist_id.clone(),
-            count: rec.count.unwrap() as i32,
-            image_url: aura::get_artist_image(&artist_id, &artist_name, &data.db)
-                .await
-                .unwrap_or_default(),
-        })
-    }
-
-    Json(json!(top_artists))
+    aura::get_top_albums("music.frie.ren", pagination.count, &data.db).await
 }
 
 pub async fn top_albums_user(
@@ -355,39 +178,20 @@ pub async fn top_albums_user(
     pagination: Query<Pagination>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    let recs = sqlx::query!(
-        r#"
-        SELECT album_name, COUNT("album_name") as count, album_id, album_artist, album_artist_id
-        FROM
-        (
-            SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
-            FROM playback_history ph
-            JOIN songs s ON ph.song_id = s.song_id
-            JOIN albums a ON s.album_id = a.album_id
-            WHERE ph.username = $1
-            GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
-        )
-        GROUP BY album_name, album_id, album_artist, album_artist_id
-        ORDER BY count DESC
-        LIMIT $2;
-        "#,
-        id,
-        pagination.count as i64
-    )
-    .fetch_all(&data.db)
-    .await
-    .unwrap();
+    aura::get_top_albums(&id, pagination.count, &data.db).await
+}
 
-    let mut top_albums: Vec<TopAlbum> = Vec::new();
-    for rec in recs {
-        top_albums.push(TopAlbum {
-            name: rec.album_name.unwrap(),
-            album_id: rec.album_id.unwrap(),
-            artist: rec.album_artist.unwrap(),
-            artist_id: rec.album_artist_id.unwrap(),
-            count: rec.count.unwrap() as i32,
-        })
-    }
+pub async fn top_artists(
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
+    aura::get_top_artists("music.frie.ren", pagination.count, &data.db).await
+}
 
-    Json(json!(top_albums))
+pub async fn top_artists_user(
+    Path(id): Path<String>,
+    pagination: Query<Pagination>,
+    State(data): State<Arc<AppState>>,
+) -> Json<Value> {
+    aura::get_top_artists(&id, pagination.count, &data.db).await
 }

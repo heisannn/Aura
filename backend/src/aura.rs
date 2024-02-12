@@ -238,7 +238,7 @@ pub async fn get_artist_image(
         let artist = Artist {
             name: artist_name.to_string(),
             artist_id: id.to_string(),
-            image_url: image_url,
+            image_url,
         };
 
         let rec = sqlx::query!(
@@ -258,12 +258,12 @@ pub async fn get_artist_image(
     }
 }
 
-pub async fn get_recent_plays(id: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
+pub async fn get_recent_plays(username: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
     let history: Vec<PlaybackHistory>;
     let song_count: i64;
     let scrobbles: i64;
 
-    if id == "music.frie.ren" {
+    if username == "music.frie.ren" {
         history = sqlx::query_as!(
             PlaybackHistory,
             r#"
@@ -305,7 +305,7 @@ pub async fn get_recent_plays(id: &str, count: i64, db: &Pool<Postgres>) -> Json
             ORDER BY ph.played_at DESC
             LIMIT $2
             "#,
-            id,
+            username,
             count
         )
         .fetch_all(db)
@@ -318,7 +318,7 @@ pub async fn get_recent_plays(id: &str, count: i64, db: &Pool<Postgres>) -> Json
             FROM "playback_history"
             WHERE "username" = $1
             "#,
-            id
+            username
         )
         .fetch_one(db)
         .await
@@ -328,9 +328,173 @@ pub async fn get_recent_plays(id: &str, count: i64, db: &Pool<Postgres>) -> Json
     }
 
     Json(json!({
-        "username": id.to_string(),
+        "username": username.to_string(),
         "scrobbles": scrobbles,
         "song_count": song_count,
         "songs": json!(history),
     }))
+}
+
+pub async fn get_top_songs(username: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
+    let songs: Vec<TopSong>;
+
+    if username == "music.frie.ren" {
+        songs = sqlx::query_as!(
+            TopSong,
+            r#"
+            SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
+            ORDER BY count DESC
+            LIMIT $1
+            "#,
+            count
+        ).fetch_all(db).await.unwrap();
+    } else {
+        songs = sqlx::query_as!(
+            TopSong,
+            r#"
+            SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
+            FROM playback_history ph
+            JOIN songs s ON ph.song_id = s.song_id
+            JOIN albums a ON s.album_id = a.album_id
+            WHERE ph.username = $1
+            GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
+            ORDER BY count DESC
+            LIMIT $2
+            "#,
+            username,
+            count
+        ).fetch_all(db).await.unwrap();
+    }
+
+    Json(json!(songs))
+}
+
+pub async fn get_top_albums(username: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
+    let albums: Vec<TopAlbum>;
+
+    if username == "music.frie.ren" {
+        albums = sqlx::query_as!(
+            TopAlbum,
+            r#"
+            SELECT album_name as name, COUNT("album_name") as count, album_id, album_artist as artist, album_artist_id as artist_id
+            FROM
+            (
+                SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+                FROM playback_history ph
+                JOIN songs s ON ph.song_id = s.song_id
+                JOIN albums a ON s.album_id = a.album_id
+                GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
+            )
+            GROUP BY album_name, album_id, album_artist, album_artist_id
+            ORDER BY count DESC
+            LIMIT $1;
+            "#,
+            count
+        ).fetch_all(db).await.unwrap();
+    } else {
+        albums = sqlx::query_as!(
+            TopAlbum,
+            r#"
+            SELECT album_name as name, COUNT("album_name") as count, album_id, album_artist as artist, album_artist_id as artist_id
+            FROM
+            (
+                SELECT a.artist as album_artist, a.artist_id as album_artist_id, a.album_id, a.name as album_name
+                FROM playback_history ph
+                JOIN songs s ON ph.song_id = s.song_id
+                JOIN albums a ON s.album_id = a.album_id
+                WHERE ph.username = $1
+                GROUP BY album_artist, album_artist_id, a.album_id, album_name, ph.id
+            )
+            GROUP BY album_name, album_id, album_artist, album_artist_id
+            ORDER BY count DESC
+            LIMIT $2;
+            "#,
+            username,
+            count
+        ).fetch_all(db).await.unwrap();
+    }
+
+    Json(json!(albums))
+}
+
+pub async fn get_top_artists(username: &str, count: i64, db: &Pool<Postgres>) -> Json<Value> {
+    let mut artists: Vec<TopArtist> = Vec::new();
+
+    if username == "music.frie.ren" {
+        let recs = sqlx::query!(
+            r#"
+            SELECT COUNT("album_artist") as count, album_artist, album_artist_id
+            FROM
+            (
+                SELECT a.artist as album_artist, a.artist_id as album_artist_id
+                FROM playback_history ph
+                JOIN songs s ON ph.song_id = s.song_id
+                JOIN albums a ON s.album_id = a.album_id
+                GROUP BY album_artist, album_artist_id, ph.id
+            )
+            GROUP BY album_artist, album_artist_id
+            ORDER BY count DESC
+            LIMIT $1;
+            "#,
+            count
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+
+        for rec in recs {
+            let artist_name = rec.album_artist.unwrap();
+            let artist_id = rec.album_artist_id.unwrap();
+            artists.push(TopArtist {
+                name: artist_name.clone(),
+                artist_id: artist_id.clone(),
+                count: rec.count.unwrap(),
+                image_url: get_artist_image(&artist_id, &artist_name, db)
+                    .await
+                    .unwrap_or_default(),
+            })
+        }
+    } else {
+        let recs = sqlx::query!(
+            r#"
+            SELECT COUNT("album_artist") as count, album_artist, album_artist_id
+            FROM
+            (
+                SELECT a.artist as album_artist, a.artist_id as album_artist_id
+                FROM playback_history ph
+                JOIN songs s ON ph.song_id = s.song_id
+                JOIN albums a ON s.album_id = a.album_id
+                WHERE ph.username = $1
+                GROUP BY album_artist, album_artist_id, ph.id
+            )
+            GROUP BY album_artist, album_artist_id
+            ORDER BY count DESC
+            LIMIT $2;
+            "#,
+            username,
+            count
+        )
+        .fetch_all(db)
+        .await
+        .unwrap();
+
+        for rec in recs {
+            let artist_name = rec.album_artist.unwrap();
+            let artist_id = rec.album_artist_id.unwrap();
+            artists.push(TopArtist {
+                name: artist_name.clone(),
+                artist_id: artist_id.clone(),
+                count: rec.count.unwrap(),
+                image_url: get_artist_image(&artist_id, &artist_name, db)
+                    .await
+                    .unwrap_or_default(),
+            })
+        }
+    }
+
+    Json(json!(artists))
 }
