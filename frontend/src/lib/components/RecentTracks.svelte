@@ -18,7 +18,7 @@
   }
 
   function getDate(a) {
-    let utcDate = new Date(a['played_at']);
+    let utcDate = new Date(a.played_at);
     const timezoneOffset = new Date().getTimezoneOffset() + 9 * 60 * 60 * 1000;
     let date = new Date(utcDate.getTime() + timezoneOffset);
     let now = Date.now();
@@ -29,28 +29,23 @@
 </script>
 
 <div class="flex flex-col gap-2">
-  {#each recent['songs'] as a}
-    <a href="/song/{a.song_id}">
-      <div
-        class="col-auto card card-hover p-2 drop-shadow-md variant-glass-surface hover:variant-glass-primary"
-      >
-        <div class="flex items-center gap-4">
-          <a href="/album/{a.album_id}">
-            <div class="flex-none h-[48px] w-[48px]">
-              <img
-                class="h-full w-full object-cover rounded"
-                src={getImageUrl(a['album_id'])}
-                alt=""
-              />
-            </div>
-          </a>
-          <div class="grow">
-            <p class="h5 line-clamp-1">{a.title}</p>
-            <p class="text-slate-400 line-clamp-1">{a.artist}</p>
+  {#each recent.songs as a}
+    <a
+      class="col-auto card card-hover p-2 drop-shadow-md variant-glass-surface hover:variant-glass-primary"
+      href="/song/{a.song_id}"
+    >
+      <div class="flex items-center gap-4">
+        <a href="/album/{a.album_id}">
+          <div class="flex-none h-[48px] w-[48px]">
+            <img class="h-full w-full object-cover rounded" src={getImageUrl(a.album_id)} alt="" />
           </div>
-          <div class="flex-none pr-2">
-            <p class="text-slate-400">{getDate(a)}</p>
-          </div>
+        </a>
+        <div class="grow">
+          <p class="h5 line-clamp-1">{a.title}</p>
+          <p class="text-slate-400 line-clamp-1">{a.artist}</p>
+        </div>
+        <div class="flex-none pr-2">
+          <p class="text-slate-400">{getDate(a)}</p>
         </div>
       </div>
     </a>

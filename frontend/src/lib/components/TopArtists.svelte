@@ -25,7 +25,7 @@
       <div class="card flex-none w-auto shadow-md variant-soft-surface">
         <header class="card-header flex flex-col items-center gap-2">
           <div class="flex-none h-[150px] w-[150px]">
-            <img class="h-full w-full object-cover rounded" src={a['image_url']} alt="" />
+            <img class="h-full w-full object-cover rounded" src={a.image_url} alt="" />
           </div>
           <div class="flex flex-col w-[150px] items-center">
             <p class="h5 line-clamp-1">{a.name}</p>
