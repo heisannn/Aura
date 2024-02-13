@@ -10,7 +10,7 @@
   let topAlbums = data.top_albums;
 </script>
 
-<div class="py-12 container h-full mx-auto flex justify-center items-center">
+<div class="py-8 md:py-12 container h-full mx-auto flex justify-center items-center">
   <div class="space-y-4 flex flex-col w-11/12 md:w-4/5">
     <div class="card mx-auto min-w-60 drop-shadow-xl">
       <header class="card-header flex flex-row items-center">
@@ -36,7 +36,5 @@
     <TopSongs {topSongs} />
     <h3 class="h3 pt-2">Recent Tracks</h3>
     <RecentTracks {recent} />
-    <h3 class="h3 pt-2">Top Songs</h3>
-    <TopSongs {topSongs} />
   </div>
 </div>
