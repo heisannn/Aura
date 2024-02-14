@@ -18,7 +18,7 @@
       <svelte:fragment slot="trail">
         {#if $page.data.session}
           {#if $page.data.session.user?.image}
-            <a href="/protected">
+            <a href="/user/heisannn">
               <img
                 class="size-[48px] object-cover rounded-full"
                 src={$page.data.session.user.image}

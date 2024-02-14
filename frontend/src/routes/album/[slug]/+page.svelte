@@ -17,7 +17,7 @@
 </script>
 
 <div class="py-8 md:py-12 container h-full mx-auto flex justify-center">
-  <div class="space-y-8 flex flex-col w-11/12 md:w-3/5">
+  <div class="space-y-8 flex flex-col w-11/12 md:max-w-screen-lg">
     <div class="flex space-x-4 md:space-x-8">
       <div class="flex-none size-[180px] md:size-[300px]">
         <img

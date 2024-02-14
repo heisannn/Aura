@@ -11,7 +11,7 @@
 </script>
 
 <div class="py-8 md:py-12 container h-full mx-auto flex justify-center items-center">
-  <div class="space-y-4 flex flex-col w-11/12 md:w-4/5">
+  <div class="space-y-4 flex flex-col w-11/12 md:max-w-screen-lg">
     <div class="card mx-auto min-w-60 drop-shadow-xl">
       <header class="card-header flex flex-row items-center">
         <iconify-icon icon="mdi:user-circle" width="72"></iconify-icon>
