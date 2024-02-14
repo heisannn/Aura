@@ -2,6 +2,7 @@
   import '../app.postcss';
   import { AppShell, AppBar } from '@skeletonlabs/skeleton';
   import 'iconify-icon';
+  import { page } from '$app/stores';
 </script>
 
 <!-- App Shell -->
@@ -14,34 +15,27 @@
           <strong class="text-xl uppercase">Aura</strong>
         </a>
       </svelte:fragment>
-      <!--
-			<svelte:fragment slot="trail">
-				<a
-					class="btn btn-sm variant-ghost-surface"
-					href="https://discord.gg/EXqV7W8MtY"
-					target="_blank"
-					rel="noreferrer"
-				>
-					Discord
-				</a>
-				<a
-					class="btn btn-sm variant-ghost-surface"
-					href="https://twitter.com/SkeletonUI"
-					target="_blank"
-					rel="noreferrer"
-				>
-					Twitter
-				</a>
-				<a
-					class="btn btn-sm variant-ghost-surface"
-					href="https://github.com/skeletonlabs/skeleton"
-					target="_blank"
-					rel="noreferrer"
-				>
-					GitHub
-				</a>
-			</svelte:fragment>
-		-->
+      <svelte:fragment slot="trail">
+        {#if $page.data.session}
+          {#if $page.data.session.user?.image}
+            <a href="/protected">
+              <img
+                class="size-[48px] object-cover rounded-full"
+                src={$page.data.session.user.image}
+                alt=""
+              />
+            </a>
+          {/if}
+          <span>
+            <small>Signed in as</small><br />
+            <strong>{$page.data.session.user?.name}</strong>
+          </span>
+          <a href="/auth/signout" class="button" data-sveltekit-preload-data="off">Sign out</a>
+        {:else}
+          <span class="notSignedInText">You are not signed in</span>
+          <a href="/auth/signin" class="buttonPrimary" data-sveltekit-preload-data="off">Sign in</a>
+        {/if}
+      </svelte:fragment>
     </AppBar>
   </svelte:fragment>
   <!-- Page Route Content -->
