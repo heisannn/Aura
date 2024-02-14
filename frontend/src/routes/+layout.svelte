@@ -10,7 +10,9 @@
     <!-- App Bar -->
     <AppBar class="shadow-lg">
       <svelte:fragment slot="lead">
-        <strong class="text-xl uppercase">Aura</strong>
+        <a href="/">
+          <strong class="text-xl uppercase">Aura</strong>
+        </a>
       </svelte:fragment>
       <!--
 			<svelte:fragment slot="trail">

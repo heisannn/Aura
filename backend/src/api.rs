@@ -1,4 +1,7 @@
-use crate::{aura, frieren::Navidrome};
+use crate::{
+    aura,
+    frieren::{self, Navidrome},
+};
 use axum::{
     extract::{Path, Query, State},
     response::Json,
@@ -129,6 +132,64 @@ pub async fn show_user(Path(id): Path<String>) -> Json<Value> {
     } else {
         Json(json!([]))
     }
+}
+
+pub async fn get_song(Path(id): Path<String>) -> Json<Value> {
+    Json(json!(frieren::get_song_from_id(&id).unwrap()))
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Album {
+    name: Option<String>,
+    artist: Option<String>,
+    artist_id: Option<String>,
+    cover_art: Option<String>,
+    song_count: Option<i16>,
+    disc_count: usize,
+    song: Vec<Vec<frieren::Song>>,
+    year: Option<i16>,
+}
+
+pub async fn get_album(Path(id): Path<String>) -> Json<Value> {
+    let album = frieren::get_album_from_id(&id).unwrap();
+    let disc_count = if album.disc_titles.as_ref().unwrap().is_empty() {
+        1
+    } else {
+        album.disc_titles.as_ref().unwrap().len()
+    };
+    let mut songs: Vec<Vec<frieren::Song>> = Vec::new();
+    for i in 0..disc_count {
+        let disc: Vec<frieren::Song> = album
+            .song
+            .clone()
+            .unwrap()
+            .into_iter()
+            .map(|mut x| {
+                if x.disc_number.unwrap_or_default() == 0 {
+                    x.disc_number = Some(1);
+                }
+                x
+            })
+            .filter(|x| x.disc_number.unwrap_or_default() == i as i64 + 1)
+            .collect();
+
+        songs.push(disc);
+    }
+
+    Json(json!(Album {
+        name: album.name,
+        artist: album.artist,
+        artist_id: album.artist_id,
+        cover_art: album.cover_art,
+        song_count: album.song_count,
+        disc_count,
+        song: songs,
+        year: album.year,
+    }))
+}
+
+pub async fn get_artist(Path(id): Path<String>) -> Json<Value> {
+    Json(json!(frieren::get_artist_from_id(&id).unwrap()))
 }
 
 #[derive(Deserialize, Default)]
