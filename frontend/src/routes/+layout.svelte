@@ -28,7 +28,9 @@
           {/if}
           <span>
             <small>Signed in as</small><br />
-            <strong>{$page.data.session.user?.name}</strong>
+            <a href="/account">
+              <strong>{$page.data.session.user?.name}</strong>
+            </a>
           </span>
           <a href="/auth/signout" class="button" data-sveltekit-preload-data="off">Sign out</a>
         {:else}

@@ -3,6 +3,7 @@ use crate::{
     frieren::{self, Navidrome},
 };
 use axum::{
+    extract,
     extract::{Path, Query, State},
     response::Json,
 };
@@ -115,7 +116,42 @@ pub async fn users() -> Json<Value> {
     Json(json!(users))
 }
 
-pub async fn show_user(Path(id): Path<String>) -> Json<Value> {
+#[derive(Serialize, Deserialize)]
+pub struct AuraUser {
+    pub id: Option<i32>,
+    pub email: String,
+    pub frieren_username: Option<String>,
+    pub frieren_password: Option<String>,
+    pub is_public: Option<bool>,
+}
+
+pub async fn update_user(
+    Path(id): Path<String>,
+    State(data): State<Arc<AppState>>,
+    extract::Json(payload): extract::Json<AuraUser>,
+) -> Json<Value> {
+    let rec = sqlx::query_as!(
+        AuraUser,
+        r#"
+        INSERT INTO users (email, frieren_username, frieren_password, is_public)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (email) DO UPDATE
+        SET frieren_username = $2, frieren_password = $3, is_public = $4
+        RETURNING *
+        "#,
+        payload.email,
+        payload.frieren_username,
+        payload.frieren_password,
+        payload.is_public
+    )
+    .fetch_one(&data.db)
+    .await
+    .unwrap();
+
+    Json(json!(rec))
+}
+
+pub async fn get_user(Path(id): Path<String>) -> Json<Value> {
     let body = body_string().await;
 
     let navidrome: Navidrome = serde_json::from_str(&body.unwrap()).unwrap();

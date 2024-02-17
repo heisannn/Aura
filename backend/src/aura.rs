@@ -12,8 +12,7 @@ use crate::spotify;
 
 pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
     let body = api::body_string().await?;
-    let navidrome: Result<frieren::Navidrome, serde_json::Error> = serde_json::from_str(&body);
-    let navidrome = match navidrome {
+    let navidrome: frieren::Navidrome = match serde_json::from_str(&body) {
         Ok(res) => res,
         Err(error) => {
             println!("{:?}", error);
@@ -32,9 +31,7 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
         None => return Ok(()),
     };
 
-    for i in &entry {
-        let song: frieren::Entry = i.clone();
-
+    for song in &entry {
         let albums = sqlx::query!(
             r#"
             SELECT * FROM "albums" WHERE "album_id" = $1
@@ -59,7 +56,7 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
         .await?;
 
         if songs.is_empty() {
-            let _ = add_song(pool, &song).await;
+            let _ = add_song(pool, song).await;
         }
 
         let history = sqlx::query!(
@@ -78,10 +75,10 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
 
         if let Some(i) = history {
             if i.song_id != song.id {
-                add_playback_history(pool, &song).await?;
+                add_playback_history(pool, song).await?;
             }
         } else {
-            add_playback_history(pool, &song).await?;
+            add_playback_history(pool, song).await?;
         }
     }
 

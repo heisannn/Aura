@@ -1,5 +1,4 @@
 import { join } from 'path'
-
 import { skeleton } from '@skeletonlabs/tw-plugin'
 
 export default {
@@ -9,6 +8,7 @@ export default {
 		extend: {},
 	},
 	plugins: [
+		require('@tailwindcss/forms'),
 		skeleton({
 			themes: {
 				preset: [

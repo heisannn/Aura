@@ -2,12 +2,16 @@ use crate::api;
 use std::sync::Arc;
 
 use crate::AppState;
-use axum::{routing::get, Router};
+use axum::{
+    routing::{get, post},
+    Router,
+};
 
 pub fn create_router(app_state: Arc<AppState>) -> Router {
     let user_routes = Router::new()
         .route("/", get(api::users))
-        .route("/:id", get(api::show_user))
+        .route("/:id", get(api::get_user))
+        .route("/:id/update", post(api::update_user))
         .route("/:id/recent", get(api::recent_plays_user))
         .route("/:id/top_songs", get(api::top_songs_user))
         .route("/:id/top_albums", get(api::top_albums_user))
