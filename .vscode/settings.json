@@ -1,3 +1,3 @@
 {
-  "rust-analyzer.linkedProjects": [".\\backend\\Cargo.toml"]
+  "rust-analyzer.linkedProjects": ["./backend/Cargo.toml"]
 }
