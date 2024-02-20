@@ -6,7 +6,8 @@ mod spotify;
 
 use chrono::Utc;
 use route::create_router;
-use sqlx::{postgres::PgPool, Pool, Postgres};
+use sqlx::postgres::PgPoolOptions;
+use sqlx::{Pool, Postgres};
 use std::env;
 use std::sync::Arc;
 use tokio::time::{sleep, Duration};
@@ -19,9 +20,16 @@ pub struct AppState {
 async fn main() {
     dotenvy::dotenv().ok();
 
-    let pool = PgPool::connect(&env::var("DATABASE_URL").unwrap())
+    let db_connection_str =
+        env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://root:root@localhost".to_string());
+
+    // set up connection pool
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(3))
+        .connect(&db_connection_str)
         .await
-        .unwrap();
+        .expect("can't connect to database");
 
     let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
 
