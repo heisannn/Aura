@@ -157,6 +157,29 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
             "username": &entry.username
         }));
 
+    if entry.username.as_str() == "heisannn" {
+        let token = env::var("MASTODON_ACCESS_TOKEN").unwrap();
+        let _ = ureq::patch("https://csaba.crcr.works/api/v1/accounts/update_credentials")
+            .set("Content-Type", "application/json")
+            .set("Authorization", format!("Bearer {token}").as_str())
+            .send_json(ureq::json!({
+                "fields_attributes": ureq::json!({
+                    "0": ureq::json!({
+                        "name": "NowPlaying",
+                        "value": &entry.title,
+                    }),
+                    "1": ureq::json!({
+                        "name": "Artist",
+                        "value": &entry.artist,
+                    }),
+                    "2": ureq::json!({
+                        "name": "Album",
+                        "value": &entry.album,
+                    }),
+                })
+            }));
+    }
+
     Ok(rec.id)
 }
 
