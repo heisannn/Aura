@@ -16,7 +16,7 @@ pub async fn process(pool: &PgPool) -> anyhow::Result<()> {
         Ok(res) => res,
         Err(error) => {
             println!("{:?}", error);
-            sleep(Duration::from_millis(5000)).await;
+            sleep(Duration::from_secs(60)).await;
             return Ok(());
         }
     };

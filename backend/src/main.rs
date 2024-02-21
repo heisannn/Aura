@@ -54,7 +54,7 @@ async fn main() {
     tokio::spawn(async move {
         loop {
             let _ = aura::process(&pool).await;
-            sleep(Duration::from_millis(2000)).await;
+            sleep(Duration::from_secs(10)).await;
         }
     });
 
