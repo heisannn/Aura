@@ -3,6 +3,15 @@
   import { AppShell, AppBar } from '@skeletonlabs/skeleton';
   import 'iconify-icon';
   import { page } from '$app/stores';
+  import { afterNavigate } from '$app/navigation';
+
+  afterNavigate((params) => {
+    const isNewPage = params.from?.url.pathname !== params.to?.url.pathname;
+    const elemPage = document.querySelector('#page');
+    if (isNewPage && elemPage !== null) {
+      elemPage.scrollTop = 0;
+    }
+  });
 </script>
 
 <!-- App Shell -->
@@ -19,11 +28,7 @@
         {#if $page.data.session}
           {#if $page.data.session.user?.image}
             <a href="/user/heisannn">
-              <img
-                class="size-[48px] object-cover rounded-full"
-                src={$page.data.session.user.image}
-                alt=""
-              />
+              <img class="size-[48px] object-cover rounded-full" src={$page.data.session.user.image} alt="" />
             </a>
           {/if}
           <span>
