@@ -16,3 +16,5 @@ Cargo.lock
 .env
 .env.*
 !.env.example
+
+start.sh

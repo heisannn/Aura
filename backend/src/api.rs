@@ -229,66 +229,45 @@ pub async fn get_artist(Path(id): Path<String>) -> Json<Value> {
 }
 
 #[derive(Deserialize, Default)]
-pub struct Pagination {
-    count: i64,
+pub struct AuraQuery {
+    username: Option<String>,
+    count: Option<i64>,
 }
 
 pub async fn recent_plays(
-    pagination: Query<Pagination>,
+    query: Query<AuraQuery>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    aura::get_recent_plays("music.frie.ren", pagination.count, &data.db).await
+    if let Some(username) = query.username.clone() {
+        return aura::get_recent_plays(&username, query.count.unwrap_or(50), &data.db).await;
+    } else {
+        return aura::get_recent_plays("music.frie.ren", query.count.unwrap_or(50), &data.db).await;
+    }
 }
 
-pub async fn recent_plays_user(
-    Path(id): Path<String>,
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_recent_plays(&id, pagination.count, &data.db).await
+pub async fn top_songs(query: Query<AuraQuery>, State(data): State<Arc<AppState>>) -> Json<Value> {
+    if let Some(username) = query.username.clone() {
+        return aura::get_top_songs(&username, query.count.unwrap_or(50), &data.db).await;
+    } else {
+        return aura::get_top_songs("music.frie.ren", query.count.unwrap_or(50), &data.db).await;
+    }
 }
 
-pub async fn top_songs(
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_top_songs("music.frie.ren", pagination.count, &data.db).await
-}
-
-pub async fn top_songs_user(
-    Path(id): Path<String>,
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_top_songs(&id, pagination.count, &data.db).await
-}
-
-pub async fn top_albums(
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_top_albums("music.frie.ren", pagination.count, &data.db).await
-}
-
-pub async fn top_albums_user(
-    Path(id): Path<String>,
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_top_albums(&id, pagination.count, &data.db).await
+pub async fn top_albums(query: Query<AuraQuery>, State(data): State<Arc<AppState>>) -> Json<Value> {
+    if let Some(username) = query.username.clone() {
+        return aura::get_top_albums(&username, query.count.unwrap_or(50), &data.db).await;
+    } else {
+        return aura::get_top_albums("music.frie.ren", query.count.unwrap_or(50), &data.db).await;
+    }
 }
 
 pub async fn top_artists(
-    pagination: Query<Pagination>,
+    query: Query<AuraQuery>,
     State(data): State<Arc<AppState>>,
 ) -> Json<Value> {
-    aura::get_top_artists("music.frie.ren", pagination.count, &data.db).await
-}
-
-pub async fn top_artists_user(
-    Path(id): Path<String>,
-    pagination: Query<Pagination>,
-    State(data): State<Arc<AppState>>,
-) -> Json<Value> {
-    aura::get_top_artists(&id, pagination.count, &data.db).await
+    if let Some(username) = query.username.clone() {
+        return aura::get_top_artists(&username, query.count.unwrap_or(50), &data.db).await;
+    } else {
+        return aura::get_top_artists("music.frie.ren", query.count.unwrap_or(50), &data.db).await;
+    }
 }

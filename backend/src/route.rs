@@ -11,11 +11,7 @@ pub fn create_router(app_state: Arc<AppState>) -> Router {
     let user_routes = Router::new()
         .route("/", get(api::users))
         .route("/:id", get(api::get_user))
-        .route("/:id/update", post(api::update_user))
-        .route("/:id/recent", get(api::recent_plays_user))
-        .route("/:id/top_songs", get(api::top_songs_user))
-        .route("/:id/top_albums", get(api::top_albums_user))
-        .route("/:id/top_artists", get(api::top_artists_user));
+        .route("/:id/update", post(api::update_user));
 
     Router::new()
         .route("/song/:id", get(api::get_song))
