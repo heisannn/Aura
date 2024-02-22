@@ -128,10 +128,8 @@ async fn add_playback_history(pool: &PgPool, entry: &frieren::Entry) -> anyhow::
         entry.title, entry.username
     );
 
-    let cover_url = format!("https://music.frie.ren/rest/getCoverArt?u={}&p={}&f=json&v=1.0.3&c=FrierenRpc&id=al-{}&size=300",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        entry.album_id);
+    let album_id = format!("al-{}", entry.album_id);
+    let cover_url = format!("{}&size=300", frieren::url("getCoverArt", Some(&album_id))?);
 
     let url = &env::var("DISCORD_WEBHOOK_URL").unwrap();
 
@@ -244,10 +242,8 @@ pub async fn get_artist_image(
             .fetch_one(db)
             .await?;
 
-            let cover_url = format!("https://music.frie.ren/rest/getCoverArt?u={}&p={}&f=json&v=1.0.3&c=FrierenRpc&id={}&size=300",
-                env::var("FRIEREN_USERNAME").unwrap(),
-                env::var("FRIEREN_PASSWORD").unwrap(),
-                album.cover_art.unwrap_or_default());
+            let album_id = format!("al-{}", album.cover_art.unwrap_or_default());
+            let cover_url = format!("{}&size=300", frieren::url("getCoverArt", Some(&album_id))?);
 
             Ok(cover_url)
         }
@@ -517,4 +513,35 @@ pub async fn get_top_artists(username: &str, count: i64, db: &Pool<Postgres>) ->
     }
 
     Json(json!(artists))
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::postgres::PgPoolOptions;
+    use tokio::time::Duration;
+
+    #[tokio::test]
+    async fn esuo() {
+        let db_connection_str = "postgres://root:root@localhost".to_string();
+
+        // set up connection pool
+        let pool = PgPoolOptions::new()
+            .max_connections(5)
+            .acquire_timeout(Duration::from_secs(3))
+            .connect(&db_connection_str)
+            .await
+            .expect("can't connect to database");
+
+        let _songs = sqlx::query!(
+                r#"
+                SELECT s.title, ph.song_id, s.artist, a.album_id, a.name as album_name, COUNT(ph.song_id) as count
+                FROM playback_history ph
+                JOIN songs s ON ph.song_id = s.song_id
+                JOIN albums a ON s.album_id = a.album_id
+                WHERE ph.username = 'esuo1198'
+                GROUP BY s.title, ph.song_id, s.artist, a.album_id, a.name
+                ORDER BY count DESC
+                "#
+            ).fetch_all(&pool).await.unwrap();
+    }
 }

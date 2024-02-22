@@ -11,7 +11,6 @@ use chrono::NaiveDateTime;
 use core::time;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::env;
 use std::sync::Arc;
 
 use crate::AppState;
@@ -55,12 +54,8 @@ pub struct TopArtist {
 }
 
 pub async fn body_string() -> Result<String, anyhow::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getNowPlaying.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap()
-    );
-    let body: String = ureq::get(&url)
+    let url = frieren::url("getNowPlaying", None)?;
+    let body: String = ureq::get(url.as_str())
         .timeout(time::Duration::from_secs(3))
         .call()?
         .into_string()?;

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::env;
+use url::Url;
 
 #[derive(Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -142,14 +144,28 @@ pub struct Artist {
     pub album: Option<Vec<Album>>,
 }
 
+pub fn url(command: &str, id: Option<&str>) -> Result<Url, url::ParseError> {
+    let base_url = format!("https://music.frie.ren/rest/{command}");
+
+    let username = env::var("FRIEREN_USERNAME").unwrap();
+    let password = env::var("FRIEREN_PASSWORD").unwrap();
+
+    let mut map: HashMap<&str, &str> = HashMap::new();
+    map.insert("u", &username);
+    map.insert("p", &password);
+    map.insert("v", "1.0.3");
+    map.insert("c", "Aura");
+    map.insert("f", "json");
+    if let Some(i) = id {
+        map.insert("id", i);
+    }
+
+    Url::parse_with_params(&base_url, map)
+}
+
 pub fn get_song_from_id(song_id: &String) -> Result<Song, anyhow::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getSong.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        song_id
-    );
-    let body: String = ureq::get(&url)
+    let url = url("getSong", Some(song_id))?;
+    let body: String = ureq::get(url.as_str())
         .timeout(std::time::Duration::from_secs(3))
         .call()?
         .into_string()?;
@@ -159,13 +175,8 @@ pub fn get_song_from_id(song_id: &String) -> Result<Song, anyhow::Error> {
 }
 
 pub fn get_album_from_id(album_id: &String) -> Result<Album, anyhow::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getAlbum.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        album_id
-    );
-    let body: String = ureq::get(&url)
+    let url = url("getAlbum", Some(album_id))?;
+    let body: String = ureq::get(url.as_str())
         .timeout(std::time::Duration::from_secs(3))
         .call()?
         .into_string()?;
@@ -175,13 +186,8 @@ pub fn get_album_from_id(album_id: &String) -> Result<Album, anyhow::Error> {
 }
 
 pub fn get_artist_from_id(artist_id: &String) -> Result<Artist, anyhow::Error> {
-    let url = format!(
-        "https://music.frie.ren/rest/getArtist.view?u={}&p={}&v=1.0.3&c=FrierenRpc&f=json&id={}",
-        env::var("FRIEREN_USERNAME").unwrap(),
-        env::var("FRIEREN_PASSWORD").unwrap(),
-        artist_id
-    );
-    let body: String = ureq::get(&url)
+    let url = url("getArtist", Some(artist_id))?;
+    let body: String = ureq::get(url.as_str())
         .timeout(std::time::Duration::from_secs(3))
         .call()?
         .into_string()?;
