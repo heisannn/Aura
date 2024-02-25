@@ -33,6 +33,7 @@
   "dependencies": {
     "@auth/sveltekit": "^0.13.0",
     "@floating-ui/dom": "^1.6.1",
-    "iconify-icon": "^2.0.0"
+    "iconify-icon": "^2.0.0",
+    "nprogress": "^0.2.0"
   }
 }

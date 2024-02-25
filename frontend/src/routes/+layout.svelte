@@ -2,8 +2,25 @@
   import '../app.postcss';
   import { AppShell, AppBar } from '@skeletonlabs/skeleton';
   import 'iconify-icon';
-  import { page } from '$app/stores';
+  import { page, navigating } from '$app/stores';
   import { afterNavigate } from '$app/navigation';
+  import NProgress from 'nprogress';
+  import 'nprogress/nprogress.css';
+
+  NProgress.configure({
+    showSpinner: false // スピナーを表示しない
+  });
+
+  $: {
+    if ($navigating) {
+      // プログレスバーの表示を開始する
+      NProgress.start();
+    }
+    if (!$navigating) {
+      // プログレスバーを完了する
+      NProgress.done();
+    }
+  }
 
   afterNavigate((params) => {
     const isNewPage = params.from?.url.pathname !== params.to?.url.pathname;
